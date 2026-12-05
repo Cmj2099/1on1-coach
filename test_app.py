@@ -33,7 +33,7 @@ assert r["delta"] == 8 and r["openness"] == 38, r
 # 3) 조건을 하나도 못 풀면 49에서 멈춘다.
 fake({"grade": "좋음", "delta": 7})
 r = run_turn(45)
-assert r["openness"] == app.CAP_NONE and r["delta"] == 4, r
+assert r["openness"] == app.CAP_NONE and r["delta"] == 4 and r["capped"] == app.CAP_NONE, r
 
 # 4) 조건을 일부만 풀면 69에서 멈추고, 판정 AI가 새로 푼 조건이 met에 더해진다.
 fake({"grade": "핵심", "delta": 10, "conditions_met": ["workload", "없는조건"]})

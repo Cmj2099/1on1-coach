@@ -112,6 +112,16 @@
   .log { max-height: 300px; overflow-y: auto; font-size: 14.5px; display: flex; flex-direction: column; gap: 6px; }
   .log p { margin: 0; }
   .log .who { font-weight: 800; margin-right: 6px; }
+  .log .why { display: block; font-size: 12.5px; color: var(--muted); margin: 2px 0 0 0; }
+  .log .why.cap { color: var(--down); }
+  .help { font: inherit; font-size: 11.5px; font-weight: 700; margin-top: 5px; padding: 0 8px; border: 2px solid var(--ink); border-radius: 99px; background: #fff; cursor: pointer; }
+  .rules { max-width: 620px; width: calc(100vw - 40px); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); padding: 20px 24px; font-size: 14.5px; }
+  .rules::backdrop { background: rgba(0, 0, 0, .35); }
+  .rules h3 { margin: 0 0 8px; font-size: 18px; }
+  .rules table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0; }
+  .rules th, .rules td { border-top: 1px solid #ddd; padding: 5px 6px; text-align: left; vertical-align: top; }
+  .rules td:first-child, .rules td:nth-child(2) { white-space: nowrap; font-weight: 700; }
+  .rules ul { padding-left: 18px; margin: 6px 0; }
   .chip { font-size: 12.5px; font-weight: 800; margin-left: 6px; }
   .chip.up { color: var(--or); } .chip.down { color: var(--down); } .chip.zero { color: var(--muted); }
 
@@ -326,6 +336,7 @@
           <div class="row"><span>마음 열림</span><span id="g-label" aria-live="polite"></span></div>
           <div class="bar" role="progressbar" aria-label="마음 열림" aria-valuemin="0" aria-valuemax="100" id="g-bar"><div class="fill" id="g-fill"></div></div>
           <div class="keys" id="g-keys" title="팀원 마음의 조건. 모두 풀어야 70을 넘을 수 있어요."></div>
+          <button class="help" id="rules-open" type="button">? 점수 규칙</button>
         </div>
         <div class="char" id="char" role="img"></div>
         <div class="pop" id="pop" aria-hidden="true"></div>
@@ -471,6 +482,36 @@
     <div id="growth-body"></div>
   </div>
 </div>
+
+<!-- 마음 열림·마음의 열쇠 규칙 -->
+<dialog class="rules" id="rules" aria-labelledby="rules-title">
+  <h3 id="rules-title">마음 열림과 마음의 열쇠는 이렇게 움직여요</h3>
+  <p><b>마음 열림(0~100)</b>은 내가 한 마디 할 때마다 판정 AI가 매긴 등급만큼 오르내려요.</p>
+  <table>
+    <tr><th>등급</th><th>변화</th><th>이런 말이면</th></tr>
+    <tr><td>핵심</td><td>+8~+10</td><td>마음의 열쇠를 풀거나, 내 책임을 인정하고 구체적인 지원을 약속함</td></tr>
+    <tr><td>좋음</td><td>+4~+7</td><td>열린 질문, 반영(팀원 말 되짚기), 구체적 인정, 관찰한 사실</td></tr>
+    <tr><td>무난</td><td>+1~+3</td><td>인사, 면담 목적 밝히기, 짧은 공감</td></tr>
+    <tr><td>없음</td><td>0</td><td>의미 없는 맞장구, 했던 말 반복, 닫힌 질문만</td></tr>
+    <tr><td>어긋남</td><td>−1~−5</td><td>막연한 격려, “이해해요, 근데…”, 허락 없는 조언, 훈계</td></tr>
+    <tr><td>압박</td><td>−6~−10</td><td>일방 지시, “다들 그러던데” 같은 출처 없는 말</td></tr>
+    <tr><td>상처</td><td>−11~−15</td><td>성격 낙인, 다른 사람과 비교, 평가 위협</td></tr>
+  </table>
+  <ul>
+    <li>좋은 말이 섞여 있어도 <b>나쁜 말이 하나라도 있으면</b> 나쁜 등급이에요.</li>
+    <li>조언·설교가 <b>연달아</b> 나오면 한 단계 더 무겁게 봐요.</li>
+    <li>마음이 열릴수록 같은 좋은 말도 <b>조금씩 덜 올라요</b>.</li>
+  </ul>
+  <p><b>마음의 열쇠</b>는 이 팀원이 마음을 열려면 꼭 필요한 행동 3가지예요(위협을 느끼는 지점, SCARF 모델 기준). 내 말이 그 내용을 구체적으로 다루면 하나씩 풀려요.</p>
+  <table>
+    <tr><th>푼 열쇠</th><th>마음 열림 최대</th><th>팀원 태도</th></tr>
+    <tr><td>0개</td><td>49</td><td>짧고 방어적, 숨은 사정은 말하지 않음</td></tr>
+    <tr><td>일부</td><td>69</td><td>물어보면 업무 같은 겉사정만 조금</td></tr>
+    <tr><td>모두</td><td>100</td><td>70을 넘으면 감정과 개인 사정까지 털어놓음</td></tr>
+  </table>
+  <p class="muted">어떤 열쇠인지는 면담 중에는 비밀이고, 코칭 리포트에서 공개돼요. 듣기 좋은 말만으로는 열리지 않게 만든 장치예요.</p>
+  <form method="dialog"><button class="btn primary">닫기</button></form>
+</dialog>
 
 <!-- 코칭 도우미 챗봇 -->
 <button class="btn primary bot-open" id="bot-open">💬 코칭 도우미</button>
@@ -738,7 +779,11 @@ function renderLog() {
     const p = el("p");
     p.append(el("span", "who", h.role === "leader" ? "나" : S.sc.name.split(" ")[0]));
     p.append(document.createTextNode(h.text));
-    if (h.role === "member" && i > 0) p.append(el("span", "chip " + dir(h.delta), `${sign(h.delta)} ${h.grade || ""}`));
+    if (h.role === "member" && i > 0) {
+      p.append(el("span", "chip " + dir(h.delta), `${sign(h.delta)} ${h.grade || ""}`));
+      if (h.evidence) p.append(el("span", "why", "판정 근거: " + h.evidence));
+      if (h.capped) p.append(el("span", "why cap", capNote(h.capped)));
+    }
     log.append(p);
   });
   log.scrollTop = log.scrollHeight;
@@ -750,12 +795,22 @@ const PRESSURE = ["directive", "hearsay", "label", "comparison", "threat", "lect
 
 function tip(tag, text, warn) { return { tag, text, warn }; }
 
+const capNote = (cap) => cap >= 69
+  ? `마음의 열쇠가 아직 남아 있어서 마음 열림이 ${cap}에서 멈췄어요. 열쇠를 모두 풀어야 70을 넘어요.`
+  : `마음의 열쇠를 하나도 풀지 못해 마음 열림이 ${cap}에서 멈췄어요. 듣기 좋은 말보다 이 팀원에게 꼭 필요한 걸 찾아보세요.`;
+
+$("rules-open").onclick = () => $("rules").showModal();
+
 function pickTips() {
   const judged = S.history.filter((h, i) => h.role === "member" && i > 0);   // 리더 발언마다 붙은 판정
   const seen = new Set(judged.flatMap((h) => h.behaviors || []));
   const last = judged.length ? judged[judged.length - 1].behaviors || [] : [];
   const has = (tags, k) => k.some((x) => tags.includes(x));
   const tips = [];
+
+  // 0) 좋은 말이었는데 마음의 열쇠가 남아 상한에 막혔을 때
+  const lastEntry = judged[judged.length - 1];
+  if (lastEntry?.capped) tips.push(tip("마음의 열쇠", capNote(lastEntry.capped) + " 이 팀원이 위협을 느끼는 지점(인정, 확실성, 자율성, 관계, 공정성)을 짚어 보세요.", true));
 
   // 1) 방금 발언에 대한 교정
   if (has(last, PRESSURE)) tips.push(tip("방금 발언", "압박으로 들렸어요. 성격이 아니라 관찰한 행동을 말하고, 지시 대신 상대 생각을 물어보세요.", true));
@@ -875,7 +930,7 @@ async function send() {
     S.openness = r.openness;
     S.met = r.met || [];
     S.history.push({ role: "member", text: r.reply, delta: r.delta, openness: r.openness, reason: r.reason,
-                     grade: r.grade, behaviors: r.behaviors, evidence: r.evidence, met: S.met });
+                     grade: r.grade, behaviors: r.behaviors, evidence: r.evidence, met: S.met, capped: r.capped });
     setGauge(r.openness);
     renderKeys();
     renderTips();

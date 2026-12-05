@@ -313,19 +313,22 @@ def clean_met(sc, raw):
 
 
 def advance(openness, delta, met, sc):
-    """판정된 변화량으로 다음 마음 열림을 계산해 (새 값, 실제 변화량)을 돌려준다.
+    """판정된 변화량으로 다음 마음 열림을 계산해 (새 값, 실제 변화량, 막힌 상한 또는 None)을 돌려준다.
 
     마음이 열릴수록 오르는 폭이 줄고, '마음의 조건'을 풀지 못하면 상한에 막힌다.
     """
+    capped = None
     if delta > 0:
         delta = max(1, round(delta * (1 - openness / DIMINISH)))
         n = len(met)
         cap = 100 if n == len(sc["conditions"]) else CAP_SOME if n else CAP_NONE
+        if openness + delta > cap:
+            capped = cap  # 화면이 '열쇠가 남아 더 오르지 않았다'고 알려 준다.
         new = min(openness + delta, max(cap, openness))
     else:
         new = openness + delta
     new = clamp(new, 0, 100)
-    return new, new - openness
+    return new, new - openness, capped
 
 
 def negative_grade(tags):
@@ -601,7 +604,7 @@ def turn(req):
 
     j = judge(sc, history, met)                       # 1단계: 판정 AI
     met = clean_met(sc, met + j["new_met"])
-    openness, delta = advance(openness, j["delta"], met, sc)
+    openness, delta, capped = advance(openness, j["delta"], met, sc)
 
     msgs = [{"role": "system", "content": roleplay_prompt(sc, openness, j)}]
     msgs += [{"role": "user" if h["role"] == "leader" else "assistant", "content": h["text"]} for h in history]
@@ -617,7 +620,7 @@ def turn(req):
     return {"reply": str(out.get("reply", "")).strip() or "(잠시 말이 없다)",
             "reason": str(out.get("reason", "")).strip(),
             "grade": j["grade"], "behaviors": j["behaviors"], "evidence": j["evidence"],
-            "delta": delta, "openness": openness, "met": met, "new_met": j["new_met"]}
+            "delta": delta, "openness": openness, "met": met, "new_met": j["new_met"], "capped": capped}
 
 
 def reflection_prompt(sc, start, end, met):
