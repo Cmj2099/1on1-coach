@@ -477,6 +477,17 @@ def roleplay_prompt(sc, openness, j):
 {{"reason": "(방금 발언을 듣고 든 팀원의 속마음을 1인칭으로 한 문장)", "reply": "(팀원의 대사)"}}"""
 
 
+# 리더가 고를 수 있는 연습 스킬 (화면의 스킬 카드와 같은 기준)
+SKILLS = {
+    "grow": "GROW 코칭 대화(Whitmore): 목표(면담 목적·성공 기준 합의) → 현실(판단 없는 질문과 반영으로 사정 탐색) → "
+            "대안(해결책을 주지 않고 팀원이 여러 방법을 내게 함) → 실행(팀원이 다음 행동·시점·지원을 직접 정함)",
+    "sbii": "SBII 피드백(CCL): 언제·어디서(상황), 본 그대로의 행동(평가어 없이), 그 영향을 말한 뒤 상대의 의도·관점을 확인",
+    "oars": "동기면담 OARS(Miller & Rollnick): 열린 질문, 구체적 인정, 반영(내용·감정), 요약. 허락 없는 조언을 피하고 망설임을 다룸",
+    "listen": "적극적 경청(ICF 6): 단순 반영, 감정·의미 반영, 요약으로 들은 것을 되돌려 주고 확인. 반영:질문 1:1 이상",
+    "question": "열린 질문(ICF 7): 예/아니오로 끝나지 않는 질문으로 사정을 탐색하고 선택권과 대안을 묻기. 유도·추궁 질문을 피함",
+}
+
+
 def coach_prompt(sc, met, peak):
     conds = "\n".join(f"- [{'풀림' if k in met else '못 풂'}] {v}" for k, v in sc["conditions"].items())
     reached = (f"이번 대화의 최고 마음 열림은 {peak}로 {REVEAL_AT} 이상이었다." if peak >= REVEAL_AT else
@@ -660,7 +671,16 @@ def coach(req):
     peak = max([h["openness"] for h in history if h["role"] == "member"] or [sc["start"]])
     tags = leader_tags(history)
     counts = ", ".join(f"{label} {tags.count(k)}회" for k, label in BEHAVIORS.items() if k in tags) or "없음"
-    msgs = [{"role": "system", "content": coach_prompt(sc, met, clamp(peak, 0, 100))},
+    skill = SKILLS.get(req.get("skill"))
+    system = coach_prompt(sc, met, clamp(peak, 0, 100))
+    if skill:  # 리더가 고른 연습 스킬. 루브릭 점수는 그대로 두고 스킬 사용만 따로 평가한다.
+        system += f"""
+
+[이번에 집중 연습한 스킬] {skill}
+루브릭 점수와 별개로, 리더가 이 스킬을 얼마나 잘 썼는지 출력 JSON에 "skill_feedback"을 추가한다:
+"skill_feedback": {{"summary": "이 스킬 사용에 대한 평가 2문장", "best_quote": "이 스킬을 가장 잘 쓴 리더 발언 원문 (없으면 빈 문자열)",
+  "missed": "빠뜨리거나 약했던 단계·요소 한 문장", "try_next": "다음 연습에서 이 스킬로 그대로 말해 볼 문장 1개"}}"""
+    msgs = [{"role": "system", "content": system},
             {"role": "user", "content": f"[판정 태그 집계] {counts}\n\n면담 기록:\n{transcript(history)}"}]
     with cf.ThreadPoolExecutor(2) as ex:  # 코치 평가와 팀원 속마음을 동시에 받는다.
         coach_job = ex.submit(chat, msgs, 0)
@@ -686,6 +706,8 @@ def coach(req):
     out["conditions"] = [{"desc": v, "met": k in met} for k, v in sc["conditions"].items()]
     out["habits"] = habit_counts(history)
     out["metrics"] = talk_metrics(history)
+    sf = out.get("skill_feedback") if skill and isinstance(out.get("skill_feedback"), dict) else None
+    out["skill_feedback"] = {k: str(sf.get(k) or "").strip()[:400] for k in ("summary", "best_quote", "missed", "try_next")} if sf else None
     return out
 
 

@@ -112,6 +112,12 @@ assert c["total"] == 100 and [a["key"] for a in c["axes"] if a["na"]] == ["feedb
 assert c["red_flags"] == ["지킬 수 없는 비밀 약속", "위기 신호 무시"], c["red_flags"]
 m = {x["label"]: x["value"] for x in c["metrics"]}
 assert m["반영 : 질문"] == "1 : 1" and m["열린 질문 비율"] == "100%" and m["감정·의미 반영 비율"] == "100%", m
+assert c["skill_feedback"] is None  # 스킬을 고르지 않으면 스킬 평가가 없다.
+fake({"summary": "s", "axes": five, "skill_feedback": {"summary": "좋음", "best_quote": "요즘 어때요?", "missed": "", "try_next": "t", "x": 1}})
+c2 = app.coach({"scenario": "crisis-signal", "history": hist, "met": [], "skill": "oars"})
+assert c2["skill_feedback"] == {"summary": "좋음", "best_quote": "요즘 어때요?", "missed": "", "try_next": "t"}, c2["skill_feedback"]
+c3 = app.coach({"scenario": "crisis-signal", "history": hist, "met": [], "skill": "없는스킬"})
+assert c3["skill_feedback"] is None
 assert c["reflection"]["trust"] == "그대로" and (c["reflection"]["start"], c["reflection"]["end"]) == (30, 33), c["reflection"]
 
 # 14) 맞춤 캐릭터: 화면에서 온 시나리오는 길이를 자르고, 필수 정보가 없으면 거절한다.
