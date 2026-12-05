@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1on1 코칭 시뮬레이터</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --ink: #111; --or: #F26B1D; --or-soft: #FFEADB; --muted: #5f5f5f; --down: #D92D20; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink);
+         font: 16px/1.6 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 20px 64px; }
+  .site { display: flex; align-items: center; gap: 10px; padding: 18px 0; font-weight: 800; font-size: 18px; cursor: pointer; width: fit-content; }
+  .site i { width: 14px; height: 14px; background: var(--or); border: 3px solid var(--ink); border-radius: 3px; }
+  .muted { color: var(--muted); }
+
+  .btn { font: inherit; font-weight: 700; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 12px;
+         padding: 9px 18px; box-shadow: 3px 3px 0 var(--ink); cursor: pointer; transition: transform .08s, box-shadow .08s; text-decoration: none; display: inline-block; }
+  .btn:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+  .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  .btn.primary { background: var(--or); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--or); outline-offset: 3px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 99px; background: var(--or-soft); }
+  .card { border: 3px solid var(--ink); border-radius: 18px; padding: 20px; background: #fff; box-shadow: 5px 5px 0 var(--ink); }
+
+  /* ---------- 홈 ---------- */
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: center; padding: 28px 0 40px; }
+  .eyebrow { font-weight: 700; color: var(--or); margin: 0; }
+  .hero h1 { font-size: clamp(32px, 5vw, 50px); line-height: 1.2; margin: 8px 0 16px; letter-spacing: -0.02em; font-weight: 900; }
+  .hl { background: linear-gradient(transparent 58%, var(--or) 58%); }
+  .hero p.lead { font-size: 17px; margin: 0 0 24px; color: #333; }
+  .hero-art svg { width: 100%; height: auto; display: block; }
+  @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+  h2.sec { font-size: 24px; margin: 40px 0 16px; font-weight: 900; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .steps .card { padding: 16px; }
+  .steps b { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 3px solid var(--ink); border-radius: 50%; background: var(--or); margin-right: 8px; }
+  .steps p { margin: 8px 0 0; font-size: 15px; color: #333; }
+  @media (max-width: 700px) { .steps { grid-template-columns: 1fr; } }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+  .scenario { text-align: left; display: flex; flex-direction: column; gap: 8px; cursor: pointer; font: inherit; color: inherit;
+              transition: transform .1s, box-shadow .1s; }
+  .scenario:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+  .scenario .head { display: flex; gap: 14px; align-items: center; }
+  .portrait { width: 84px; height: 84px; flex: none; border: 3px solid var(--ink); border-radius: 50%; overflow: hidden; background: var(--or-soft); }
+  .portrait svg { width: 100%; height: 100%; display: block; }
+  .scenario h3 { margin: 4px 0 0; font-size: 19px; }
+  .scenario p { margin: 0; font-size: 14.5px; }
+  .scenario .go { margin-top: auto; font-weight: 800; color: var(--or); }
+  .note { font-size: 13.5px; color: var(--muted); margin-top: 28px; }
+
+  /* ---------- 면담 ---------- */
+  .talkhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .talkhead h2 { margin: 0; font-size: 22px; font-weight: 900; }
+  .stage { border: 3px solid var(--ink); border-radius: 20px; overflow: hidden; box-shadow: 6px 6px 0 var(--ink); background: #fff; }
+  .scene { position: relative; aspect-ratio: 1000 / 520; overflow: hidden; background: #fff; }
+  .scene > svg.room { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .char { position: absolute; left: 50%; bottom: 2%; height: 88%; aspect-ratio: 300 / 430; transform: translateX(-50%); }
+  .char svg { width: 100%; height: 100%; display: block; transform-origin: 50% 100%; animation: breathe 3.6s ease-in-out infinite; }
+  .char.shake { animation: shake .5s; }
+  .char.hop { animation: hop .6s; }
+  @keyframes breathe { 50% { transform: scale(1.012, 0.994); } }
+  @keyframes shake { 20%, 60% { transform: translateX(calc(-50% - 10px)); } 40%, 80% { transform: translateX(calc(-50% + 10px)); } }
+  @keyframes hop { 40% { transform: translate(-50%, -6%); } }
+  .scene > svg.desk { position: absolute; left: 0; bottom: 0; width: 100%; height: 23.08%; }
+  .meter { position: absolute; top: 4%; left: 2.5%; background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 6px 12px 8px; width: min(240px, 36%); box-shadow: 3px 3px 0 var(--ink); }
+  .meter .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; }
+  .meter .bar { height: 12px; border: 2px solid var(--ink); border-radius: 99px; overflow: hidden; margin-top: 4px; background: #fff; }
+  .meter .fill { height: 100%; width: 0; background: var(--or); border-right: 2px solid var(--ink); transition: width .7s ease; }
+  .keys { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 12px; font-weight: 700; }
+  .keys i { width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 3px; background: #fff; transition: background .4s; }
+  .keys i.on { background: var(--or); }
+  .habits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .habits span { border: 2px solid var(--ink); border-radius: 99px; padding: 1px 10px; font-size: 14px; font-weight: 600; }
+  .habits.good span { background: var(--or-soft); }
+  .habits.bad span { background: #f2f2f2; }
+  .cond { display: flex; gap: 10px; margin: 8px 0; }
+  .cond b { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 6px; font-size: 13px; }
+  .cond.on b { background: var(--or); }
+  .pop { position: absolute; left: 60%; top: 24%; font-weight: 900; font-size: clamp(20px, 3.4vw, 34px); opacity: 0; pointer-events: none;
+         -webkit-text-stroke: 1.5px var(--ink); }
+  .pop.up { color: var(--or); } .pop.down { color: var(--down); } .pop.zero { color: #fff; }
+  .pop.show { animation: pop 1.6s ease-out; }
+  @keyframes pop { 0% { opacity: 0; transform: translateY(16px) scale(.8); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px); } }
+
+  .dialog { border-top: 3px solid var(--ink); padding: 14px 22px 18px; min-height: 140px; position: relative; cursor: pointer; background: #fff; }
+  .mine { margin: 0 0 8px; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mine b { color: var(--ink); }
+  .nametag { display: inline-block; background: var(--or); border: 3px solid var(--ink); border-radius: 10px; padding: 0 12px; font-weight: 800; font-size: 15px; }
+  .line { margin: 8px 0 0; font-size: 18px; line-height: 1.65; white-space: pre-wrap; min-height: 1.65em; }
+  .line.waiting { color: var(--muted); animation: blink 1s infinite; }
+  .line.error { color: var(--down); font-size: 15px; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .dialog .next { position: absolute; right: 18px; bottom: 10px; color: var(--or); animation: blink 1s infinite; }
+
+  .composer { display: flex; gap: 10px; margin-top: 18px; }
+  .composer textarea { flex: 1; resize: none; font: inherit; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 14px; min-height: 56px; }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .below { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin-top: 26px; }
+  @media (max-width: 760px) { .below { grid-template-columns: 1fr; } .line { font-size: 16px; } }
+  @media (max-width: 600px) {
+    .meter { padding: 2px 7px 4px; border-width: 2px; border-radius: 8px; box-shadow: 2px 2px 0 var(--ink); width: 34%; }
+    .meter .row { font-size: 10.5px; } .meter .row span:first-child { display: none; }
+    .meter .bar { height: 8px; margin-top: 2px; }
+  }
+  .memo h3, .logbox h3 { margin: 0 0 8px; font-size: 16px; }
+  .memo h4 { margin: 12px 0 2px; font-size: 13px; color: var(--or); }
+  .memo p { margin: 0; font-size: 14.5px; }
+  .log { max-height: 300px; overflow-y: auto; font-size: 14.5px; display: flex; flex-direction: column; gap: 6px; }
+  .log p { margin: 0; }
+  .log .who { font-weight: 800; margin-right: 6px; }
+  .chip { font-size: 12.5px; font-weight: 800; margin-left: 6px; }
+  .chip.up { color: var(--or); } .chip.down { color: var(--down); } .chip.zero { color: var(--muted); }
+
+  /* ---------- 리포트 ---------- */
+  .report { display: flex; flex-direction: column; gap: 18px; }
+  .report h3 { margin: 0 0 10px; font-size: 17px; }
+  .report p { margin: 0; }
+  .report h4 { margin: 14px 0 0; font-size: 14px; }
+  .rhead { display: flex; gap: 18px; align-items: center; }
+  .rhead .portrait { width: 110px; height: 110px; }
+  .rhead h2 { margin: 6px 0; font-size: 26px; font-weight: 900; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+  .cell { border: 2px solid var(--ink); border-radius: 12px; padding: 12px; }
+  .cell b { display: block; margin-bottom: 2px; }
+  .score { font-size: 13px; font-weight: 800; }
+  .score.none { color: var(--muted); }
+  .tp { border-left: 5px solid #ccc; padding: 6px 14px; margin-bottom: 14px; }
+  .tp.up { border-color: var(--or); } .tp.down { border-color: var(--down); }
+  .tp q { display: block; font-weight: 700; margin: 4px 0; }
+  .tp .alt { background: var(--or-soft); border: 2px solid var(--ink); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+  .report ul { margin: 0; padding-left: 20px; }
+  .spark { width: 100%; height: 100px; }
+  details summary { cursor: pointer; font-weight: 700; }
+  .btnrow { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* ---------- 말하기 전 체크 ---------- */
+  .guide { margin-top: 18px; border: 3px solid var(--ink); border-radius: 16px; padding: 14px 18px; background: #FFF8F2; }
+  .guide-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .guide-head b { font-size: 16px; }
+  .guide-approach { margin: 6px 0 0; font-size: 14px; }
+  .tips { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tips li { font-size: 14.5px; padding-left: 14px; position: relative; }
+  .tips li::before { content: ""; position: absolute; left: 0; top: .6em; width: 7px; height: 7px; background: var(--or); border: 1.5px solid var(--ink); border-radius: 2px; }
+  .tips li.warn::before { background: var(--down); }
+  .tips .tag { font-size: 11.5px; margin-right: 4px; padding: 0 7px; }
+  .guide details { margin-top: 10px; }
+  .techs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+  .tech { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .tech h5 { margin: 0 0 6px; font-size: 15px; }
+  .tech p, .tech ul { margin: 4px 0; }
+  .tech ul { padding-left: 18px; }
+  .tech table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .tech td { border-top: 1px solid #ddd; padding: 4px 4px; vertical-align: top; }
+  .tech td:first-child { white-space: nowrap; }
+  .tech table.wrap td:first-child { white-space: normal; }
+  .tech .bad { color: var(--down); } .tech .good { color: #1d6b3a; }
+  .src { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .lvl { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 800; padding: 1px 8px; border: 2px solid var(--ink); border-radius: 6px; margin: 2px 0 0 6px; }
+  .lvl.must { background: var(--ink); color: #fff; }
+
+  /* ---------- 루브릭 리포트 ---------- */
+  .total { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; }
+  .total b { font-size: 40px; font-weight: 900; line-height: 1; }
+  .flags { border-color: var(--down); background: #FFF1F0; }
+  .flags h3 { color: var(--down); }
+  .axis { border-top: 2px solid #eee; padding: 12px 0; }
+  .axis:first-of-type { border-top: 0; }
+  .axis-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .axis-head b { font-size: 16px; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 3px; }
+  .dots i.on { background: var(--or); }
+  .axis q { display: block; margin: 6px 0 2px; font-weight: 600; }
+  .axis .alt { background: var(--or-soft); border: 2px solid var(--ink); border-radius: 10px; padding: 6px 10px; margin-top: 6px; font-size: 14.5px; }
+  .axis .anchor { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
+  .metric { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; }
+  .metric b { display: block; font-size: 22px; }
+  .metric small { color: var(--muted); font-size: 12px; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  /* ---------- 상단 메뉴 ---------- */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .nav { display: flex; gap: 6px; }
+  .nav button { font: inherit; font-weight: 700; font-size: 14.5px; border: 2px solid transparent; background: none; border-radius: 10px; padding: 6px 12px; cursor: pointer; color: var(--ink); }
+  .nav button[aria-current="page"] { border-color: var(--ink); background: var(--or-soft); }
+
+  /* ---------- 목소리 ---------- */
+  .voice-btn { position: absolute; right: 16px; top: 12px; font: inherit; font-size: 13px; font-weight: 700; border: 2px solid var(--ink); border-radius: 99px; background: #fff; padding: 2px 10px; cursor: pointer; }
+  .voice-btn[aria-pressed="false"] { color: var(--muted); border-color: #bbb; }
+
+  /* ---------- 우리 팀 ---------- */
+  .notice { border: 2px solid var(--ink); border-radius: 12px; background: #FFF8F2; padding: 12px 16px; font-size: 14px; }
+  .notice b { color: var(--down); }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px; margin-top: 10px; }
+  .form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 700; }
+  .form input, .form select, .form textarea, .member textarea, .member select, .mailrow input {
+    font: inherit; font-weight: 400; font-size: 14.5px; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+  .form .wide { grid-column: 1 / -1; }
+  .form .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .members { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; margin-top: 16px; }
+  .member .head { display: flex; gap: 12px; align-items: center; }
+  .member .portrait { width: 64px; height: 64px; }
+  .member h3 { margin: 0; font-size: 18px; }
+  .member p { margin: 4px 0; font-size: 14px; }
+  .member .last { background: var(--or-soft); border: 2px solid var(--ink); border-radius: 10px; padding: 8px 10px; margin: 10px 0; font-size: 14px; }
+  .member .gen { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .trust { font-weight: 800; font-size: 12.5px; padding: 1px 8px; border: 2px solid var(--ink); border-radius: 6px; }
+  .trust.up { background: var(--or); } .trust.down { background: var(--ink); color: #fff; }
+  .hyp { font-size: 12.5px; color: var(--muted); }
+
+  /* ---------- 내 성장 ---------- */
+  .growth-chart { width: 100%; height: 160px; }
+  .hist { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  .hist th, .hist td { border-top: 1px solid #ddd; padding: 6px 4px; text-align: center; }
+  .hist th:first-child, .hist td:first-child { text-align: left; }
+  .delta-up { color: #1d6b3a; font-weight: 800; } .delta-down { color: var(--down); font-weight: 800; }
+  .compare { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .compare span { border: 2px solid var(--ink); border-radius: 99px; padding: 1px 10px; font-size: 14px; }
+  .mailrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .mailrow input { min-width: 240px; }
+
+  /* ---------- 코칭 도우미 챗봇 ---------- */
+  .bot-open { position: fixed; right: 20px; bottom: 20px; z-index: 20; }
+  .bot { position: fixed; right: 20px; bottom: 20px; z-index: 21; width: min(400px, calc(100vw - 40px)); height: min(560px, calc(100vh - 40px));
+         display: flex; flex-direction: column; background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); }
+  .bot-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 3px solid var(--ink); background: var(--or-soft); border-radius: 15px 15px 0 0; }
+  .bot-head b { font-size: 16px; }
+  .bot-head button { font: inherit; border: none; background: none; font-size: 20px; cursor: pointer; }
+  .bot-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; }
+  .bot-log .b { align-self: flex-start; background: #f3f1ec; border-radius: 12px; padding: 8px 12px; white-space: pre-wrap; max-width: 92%; }
+  .bot-log .u { align-self: flex-end; background: var(--or); border: 2px solid var(--ink); border-radius: 12px; padding: 6px 12px; white-space: pre-wrap; max-width: 85%; }
+  .bot-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  .bot-chips button { font: inherit; font-size: 12.5px; border: 2px solid var(--ink); border-radius: 99px; background: #fff; padding: 2px 10px; cursor: pointer; }
+  .bot-form { display: flex; gap: 6px; padding: 10px; border-top: 2px solid #eee; }
+  .bot-form textarea { flex: 1; font: inherit; font-size: 14.5px; resize: none; border: 2px solid var(--ink); border-radius: 10px; padding: 6px 10px; }
+
+  @media print {
+    .topbar, .bot, .bot-open, .noprint { display: none !important; }
+    .card { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="site" id="home-link" role="link" tabindex="0"><i></i>1on1 코칭 시뮬레이터</div>
+    <nav class="nav" aria-label="메뉴">
+      <button data-go="pick">연습하기</button>
+      <button data-go="team">우리 팀</button>
+      <button data-go="growth">내 성장</button>
+    </nav>
+  </div>
+
+  <!-- 1. 홈 -->
+  <div id="pick">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">리더를 위한 면담 연습장</p>
+        <h1>어려운 1on1,<br>실전 전에 <span class="hl">미리</span><br>넘어져 보세요.</h1>
+        <p class="lead">AI 팀원은 당신의 말 한마디에 마음을 열기도, 닫기도 합니다. 면담이 끝나면 SBI·GROW 기준으로 무엇이 통했고 무엇이 막혔는지 코칭해 드려요.</p>
+        <a class="btn primary" href="#scenarios">연습 시작하기 →</a>
+      </div>
+      <div class="hero-art" id="hero-art"></div>
+    </section>
+
+    <h2 class="sec">이렇게 연습해요</h2>
+    <div class="steps">
+      <div class="card"><b>1</b><strong>상황 고르기</strong><p>위임을 피하는 시니어, 성과가 떨어진 팀원처럼 어려운 면담 상황을 골라요.</p></div>
+      <div class="card"><b>2</b><strong>면담하기</strong><p>팀원은 숨은 사정을 품고 있어요. 질문하고 들어야 마음이 열립니다.</p></div>
+      <div class="card"><b>3</b><strong>코칭 받기</strong><p>반응이 달라진 순간을 복기하고, 대신 쓸 수 있는 표현을 받아요.</p></div>
+    </div>
+
+    <h2 class="sec" id="scenarios">연습할 면담 상황</h2>
+    <div class="grid" id="scenario-grid"></div>
+    <p class="note">
+      <b>이 앱의 팀원과 코치는 AI입니다.</b> 점수는 연습(개발)용 참고치로, 사람 평가자와의 일치도 검증 전이라 인사평가에 쓰지 마세요.<br>
+      실제 팀원의 이름이나 개인정보는 입력하지 마세요. 입력한 대화는 OpenAI API로 전송되며, 이 앱은 대화를 저장하지 않습니다.<br>
+      실제로 괴롭힘이나 건강 위기를 겪는 사람이 있다면 이 앱 대신 사내 고충처리 창구나 전문 상담을 이용하세요.
+    </p>
+  </div>
+
+  <!-- 2. 면담 -->
+  <div id="talk" hidden>
+    <div class="talkhead">
+      <span class="tag" id="t-type"></span>
+      <h2 id="t-title"></h2>
+    </div>
+    <div class="stage">
+      <div class="scene">
+        <svg class="room" viewBox="0 0 1000 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <g fill="none" stroke="#111" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M0 405 L1000 405"/>
+            <!-- 창문 (마음 열림 표시에 가리지 않게 아래로) -->
+            <g transform="translate(20 62)">
+            <rect x="60" y="64" width="250" height="226" rx="6" fill="#fff"/>
+            <path d="M64 286 L64 214 L96 214 L96 176 L132 176 L132 230 L160 230 L160 158 L204 158 L204 206 L236 206 L236 186 L272 186 L272 232 L306 232 L306 286" stroke-width="3"/>
+            <path d="M66 80 L304 80 M66 94 L304 94 M66 108 L304 108 M66 122 L304 122 M66 136 L304 136" stroke-width="3"/>
+            <rect x="60" y="142" width="250" height="10" fill="#111"/>
+            <path d="M185 152 L185 290"/>
+            <rect x="48" y="290" width="274" height="12" fill="#fff"/>
+            </g>
+            <!-- 시계 -->
+            <circle cx="390" cy="104" r="32" fill="#fff"/>
+            <path d="M390 104 L390 84 M390 104 L404 112"/>
+            <!-- 화이트보드 -->
+            <rect x="640" y="72" width="200" height="128" rx="4" fill="#fff"/>
+            <path d="M660 96 L740 96 M660 112 L710 112" stroke-width="3"/>
+            <path d="M662 178 L700 152 L738 162 L776 124 L816 110" stroke="#F26B1D" stroke-width="5"/>
+            <path d="M652 206 L828 206"/>
+            <!-- 서랍장 -->
+            <rect x="690" y="262" width="118" height="143" rx="4" fill="#fff"/>
+            <path d="M690 310 L808 310 M690 358 L808 358 M736 284 L762 284 M736 332 L762 332 M736 380 L762 380"/>
+            <!-- 화분 -->
+            <path d="M890 340 Q858 286 878 236 Q902 290 890 340 Z" fill="#fff"/>
+            <path d="M890 340 Q918 276 962 262 Q944 316 890 340 Z" fill="#fff"/>
+            <path d="M890 340 Q850 312 828 276 Q872 288 890 340 Z" fill="#fff"/>
+            <path d="M856 405 L846 336 L934 336 L924 405 Z" fill="#F26B1D"/>
+          </g>
+        </svg>
+        <div class="meter">
+          <div class="row"><span>마음 열림</span><span id="g-label" aria-live="polite"></span></div>
+          <div class="bar" role="progressbar" aria-label="마음 열림" aria-valuemin="0" aria-valuemax="100" id="g-bar"><div class="fill" id="g-fill"></div></div>
+          <div class="keys" id="g-keys" title="팀원 마음의 조건. 모두 풀어야 70을 넘을 수 있어요."></div>
+        </div>
+        <div class="char" id="char" role="img"></div>
+        <div class="pop" id="pop" aria-hidden="true"></div>
+        <svg class="desk" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="#111" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="-10" y="40" width="1020" height="110" fill="#fff"/>
+            <path d="M-10 62 L1010 62" fill="none"/>
+            <path d="M110 46 L124 18 L262 24 L252 50 Z" fill="#fff" stroke-width="4"/>
+            <path d="M150 30 L230 33 M146 38 L206 40" stroke-width="3" fill="none"/>
+            <rect x="790" y="0" width="50" height="46" rx="6" fill="#F26B1D"/>
+            <path d="M840 10 Q864 12 862 26 Q860 40 840 38" fill="none"/>
+          </g>
+        </svg>
+      </div>
+      <div class="dialog" id="dialog" title="클릭하면 대사를 바로 끝까지 봐요">
+        <button class="voice-btn" id="voice-btn" aria-pressed="true" title="팀원 목소리 켜기/끄기">🔊 목소리</button>
+        <p class="mine" id="mine"></p>
+        <span class="nametag" id="d-name"></span>
+        <p class="line" id="line" aria-live="polite"></p>
+        <span class="next" id="next" aria-hidden="true">▼</span>
+      </div>
+    </div>
+
+    <section class="guide" aria-label="말하기 전 체크">
+      <div class="guide-head"><b>말하기 전 체크</b><span class="muted">지금 대화 흐름에 맞는 기법을 골라 드려요</span></div>
+      <p class="guide-approach" id="guide-approach"></p>
+      <ul class="tips" id="tips"></ul>
+      <details>
+        <summary>기법 카드 펼치기 (상황 판별 · GROW · SBII · OARS · 필수 원칙)</summary>
+        <div class="techs">
+          <div class="tech">
+            <h5>① 상황 판별 — 먼저 어떤 대화인지 고르기</h5>
+            <table class="wrap">
+              <tr><td>안전·법적 신호(괴롭힘, 건강 위기, 비위)</td><td><b>코칭 중단</b> → 절차 안내·연계</td></tr>
+              <tr><td>지식·경험이 없어 답을 못 만듦</td><td>가르치기·시범 후 코칭</td></tr>
+              <tr><td>관찰된 행동을 알려야 함</td><td>SBII 피드백 → GROW</td></tr>
+              <tr><td>할 수는 있지만 마음이 갈림</td><td>동기 탐색(OARS)</td></tr>
+              <tr><td>할 수 있고 의지도 있지만 방법을 찾는 중</td><td>코칭(GROW)</td></tr>
+            </table>
+          </div>
+          <div class="tech">
+            <h5>② GROW — 대화 골격</h5>
+            <table>
+              <tr><td><b>G</b> 목표</td><td><span class="bad">“이번 달 목표 알죠?”</span><br><span class="good">“오늘 이야기가 끝났을 때 무엇이 정리되면 좋겠어요?”</span></td></tr>
+              <tr><td><b>R</b> 현실</td><td><span class="bad">“왜 또 못 했어요?”</span><br><span class="good">“최근 달라진 지점은 무엇으로 보여요?”</span></td></tr>
+              <tr><td><b>O</b> 대안</td><td><span class="bad">“이렇게 하세요.”</span><br><span class="good">“시도해 볼 만한 방법은 또 뭐가 있을까요?”</span></td></tr>
+              <tr><td><b>W</b> 실행</td><td><span class="bad">“다음 주까지 해 오세요.”</span><br><span class="good">“먼저 무엇을 언제까지 해 보고, 제가 도울 일은 뭘까요?”</span></td></tr>
+            </table>
+            <p class="muted">순서만 지키면 심문처럼 느껴져요. 상대 반응을 보며 오가세요.</p>
+          </div>
+          <div class="tech">
+            <h5>③ SBII — 피드백</h5>
+            <ul>
+              <li><b>상황</b>: 언제·어디서 (“지난주 화요일 회의에서”)</li>
+              <li><b>행동</b>: 본 그대로, 판단 없이 (“~라고 말했을 때”)</li>
+              <li><b>영향</b>: 팀·업무·본인에게 생긴 일</li>
+              <li><b>의도 확인</b>: “그때 어떤 의도였는지 듣고 싶어요.”</li>
+            </ul>
+            <p class="muted">사람(성격)이 아니라 과업·행동을 말하세요. 피드백 개입의 1/3 이상은 오히려 성과를 낮췄어요(Kluger &amp; DeNisi, 1996).</p>
+          </div>
+          <div class="tech">
+            <h5>④ OARS — 저항·망설임 다루기</h5>
+            <ul>
+              <li><b>열린 질문</b>: “어떤 점이 가장 마음에 걸리세요?”</li>
+              <li><b>인정</b>: 구체적 행동을 짚기 (“지난 분기 정리 문서 덕분에…”)</li>
+              <li><b>반영</b>: 내용 → “~라는 거네요” / 감정·의미 → “혼자 버텨 온 게 지치셨겠어요”</li>
+              <li><b>요약</b>: “지금까지 들은 걸 정리해 보면…”</li>
+            </ul>
+            <p class="muted">반영:질문 1:1 이상을 목표로. 조언은 먼저 허락을 구하세요(“제 생각을 말해도 될까요?”). 조직이 이미 정한 일을 밀어붙이는 설득 도구로 쓰지 마세요.</p>
+          </div>
+          <div class="tech">
+            <h5>⑤ 필수 원칙 — 점수와 상관없이 재연습</h5>
+            <ul>
+              <li><b>지킬 수 없는 비밀 약속 금지</b>: 회사는 괴롭힘을 알게 되면 조사·조치할 의무가 있어요(근로기준법 제76조의3). “절대 말 안 할게요” 대신 알려야 할 수 있는 범위를 솔직히.</li>
+              <li><b>위기·괴롭힘 신호를 무시하지 않기</b>: 코칭을 멈추고 사내 절차·상담 창구로 연계</li>
+              <li><b>비하 금지</b>: 성격 낙인, 다른 사람과 비교</li>
+            </ul>
+          </div>
+        </div>
+        <p class="src">근거: ICF 핵심역량(2025) · GROW(Whitmore) · SBI·SBII(CCL) · 동기면담 OARS(Miller &amp; Rollnick) · 근로기준법. 문구는 이 앱에서 새로 쓴 것입니다.</p>
+      </details>
+    </section>
+
+    <form class="composer" id="composer">
+      <textarea id="input" rows="2" placeholder="팀장으로서 말해 보세요 (Enter 전송, Shift+Enter 줄바꿈)" aria-label="리더 발언"></textarea>
+      <button class="btn primary" id="btn-send">말하기</button>
+    </form>
+    <div class="tools">
+      <button class="btn primary" id="btn-end">면담 마치고 코칭 받기</button>
+      <button class="btn" id="btn-restart">처음부터 다시</button>
+      <button class="btn" id="btn-back">다른 상황 고르기</button>
+    </div>
+
+    <div class="below">
+      <section class="card memo">
+        <h3>상황 메모</h3>
+        <p class="muted" id="t-who"></p>
+        <h4>상황</h4><p id="t-situation"></p>
+        <h4>나의 과제</h4><p id="t-mission"></p>
+      </section>
+      <section class="card logbox">
+        <h3>대화 기록</h3>
+        <div class="log" id="log"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 3. 코칭 리포트 -->
+  <div id="report" class="report" hidden></div>
+
+  <!-- 4. 우리 팀: 맞춤 면담 캐릭터 -->
+  <div id="team" hidden>
+    <h2 class="sec" style="margin-top:8px">우리 팀 맞춤 캐릭터</h2>
+    <div class="notice">
+      팀원 정보를 넣으면 그 사람에 맞춘 연습 캐릭터를 AI가 만들어요. 정보는 <b>이 브라우저에만 저장</b>되고, 캐릭터를 만들거나 대화할 때 OpenAI로 전송돼요.<br>
+      <b>실명 대신 별칭</b>을 쓰고, 건강·가족·종교 같은 <b>민감한 개인정보는 넣지 마세요.</b> 회사 정책상 외부 AI에 업무 정보를 보내도 되는지 먼저 확인해 주세요.<br>
+      캐릭터의 '숨은 사정'은 AI가 만든 <b>연습용 가설</b>이에요. 실제 팀원이 그렇다는 뜻이 아니니, 실제 면담에서는 가정하지 말고 물어보세요.
+    </div>
+    <form class="card form" id="member-form" style="margin-top:16px">
+      <label>별칭 (필수)<input name="alias" maxlength="20" required placeholder="예: 민준"></label>
+      <label>나이대<input name="age" maxlength="10" placeholder="예: 30대 초반"></label>
+      <label>직급<input name="rank" maxlength="30" placeholder="예: 대리"></label>
+      <label>MBTI (선택)<input name="mbti" maxlength="4" placeholder="예: ISTJ"></label>
+      <label class="wide">담당 업무<input name="job" maxlength="100" placeholder="예: 식품관 MD, 협력사 관리"></label>
+      <label class="wide">성향<input name="traits" maxlength="200" placeholder="예: 꼼꼼하지만 변화에 신중함, 회의에서 말수가 적음"></label>
+      <label class="wide">특이점<textarea name="notes" maxlength="300" rows="2" placeholder="예: 최근 신규 매장 오픈 준비로 야근이 잦음, 후배 육성에 관심"></textarea></label>
+      <label>캐릭터 모습
+        <select name="look"><option value="glasses">안경·넥타이</option><option value="spiky">짧은 머리·넥타이</option><option value="long">긴 머리</option><option value="bob">단발</option></select></label>
+      <label>목소리
+        <select name="voice"><option value="onyx">남성·낮고 차분</option><option value="ash">남성·또렷</option><option value="coral">여성·부드러움</option><option value="shimmer">여성·밝음</option><option value="sage">중성·담담</option></select></label>
+      <div class="wide row">
+        <label style="flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" name="consent" required> 별칭만 쓰고 민감정보는 넣지 않았어요</label>
+        <button class="btn primary">팀원 추가</button>
+      </div>
+    </form>
+    <div class="members" id="members"></div>
+  </div>
+
+  <!-- 5. 내 성장 -->
+  <div id="growth" hidden>
+    <h2 class="sec" style="margin-top:8px">내 성장 기록</h2>
+    <p class="muted">면담을 마치고 코칭을 받을 때마다 이 브라우저에 자동으로 저장돼요. 같은 상황을 다시 연습하면 얼마나 나아졌는지 비교할 수 있어요.</p>
+    <div id="growth-body"></div>
+  </div>
+</div>
+
+<!-- 코칭 도우미 챗봇 -->
+<button class="btn primary bot-open" id="bot-open">💬 코칭 도우미</button>
+<section class="bot" id="bot" hidden aria-label="코칭 도우미">
+  <div class="bot-head"><b>💬 코칭 도우미</b><button id="bot-close" aria-label="닫기">×</button></div>
+  <div class="bot-log" id="bot-log" aria-live="polite">
+    <div class="b">면담·피드백·코칭에 대해 무엇이든 물어보세요. ICF 역량, GROW, SBII, 동기면담(OARS)을 근거로 답하고, 바로 쓸 수 있는 문장도 드려요.</div>
+  </div>
+  <div class="bot-chips" id="bot-chips">
+    <button>방어적인 팀원에게 피드백하는 법</button>
+    <button>SBII로 피드백 문장 만들어 줘</button>
+    <button>GROW 질문 예시</button>
+    <button>지금 상황에서 다음에 뭐라고 말할까?</button>
+  </div>
+  <form class="bot-form" id="bot-form">
+    <textarea id="bot-input" rows="2" placeholder="질문을 입력하세요 (Enter 전송)" aria-label="코칭 도우미에게 질문"></textarea>
+    <button class="btn primary">보내기</button>
+  </form>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { scenarios: [], sc: null, history: [], openness: 0, met: [], busy: false };
+const INK = "#111", OR = "#F26B1D";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;  // AI 응답은 항상 textContent로 넣는다.
+  return e;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const data = await r.json().catch(() => ({ error: "서버 응답을 읽지 못했습니다." }));
+  if (!r.ok) {
+    const err = new Error(data.error || "요청에 실패했습니다.");
+    err.fallback = !!data.fallback;
+    throw err;
+  }
+  return data;
+}
+
+// 기록·팀원 정보는 서버가 아니라 이 브라우저(localStorage)에만 저장한다.
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+const fmtDate = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const scParam = () => (S.sc.custom ? S.sc : S.sc.id);  // 맞춤 캐릭터는 시나리오를 통째로 보낸다.
+
+function show(id) {
+  for (const s of ["pick", "talk", "report", "team", "growth"]) $(s).hidden = s !== id;
+  const tab = { talk: "pick", report: "pick" }[id] || id;
+  document.querySelectorAll(".nav button").forEach((b) => b.toggleAttribute("aria-current", false));
+  document.querySelector(`.nav button[data-go="${tab}"]`)?.setAttribute("aria-current", "page");
+  if (id === "team") renderTeam();
+  if (id === "growth") renderGrowth();
+  if (id !== "talk") stopVoice();
+  window.scrollTo(0, 0);
+}
+const sign = (d) => (d > 0 ? "+" : "") + d;
+const dir = (d) => (d > 0 ? "up" : d < 0 ? "down" : "zero");
+
+// ---------- 캐릭터 일러스트 (표정은 마음 열림에 따라 바뀐다) ----------
+const LOOKS = {
+  "delegate-senior": { hair: "senior", glasses: true, top: "tie" },
+  "perf-drop": { hair: "long", glasses: false, top: "blouse" },
+  "defensive-ace": { hair: "spiky", glasses: false, top: "looseTie" },
+  "crisis-signal": { hair: "bob", glasses: false, top: "blouse" },
+};
+// 맞춤 캐릭터가 고를 수 있는 모습
+const LOOK_PRESETS = {
+  glasses: { hair: "senior", glasses: true, top: "tie" }, spiky: { hair: "spiky", glasses: false, top: "looseTie" },
+  long: { hair: "long", glasses: false, top: "blouse" }, bob: { hair: "bob", glasses: false, top: "blouse" },
+};
+const lookOf = (sc) => (LOOKS[sc.id] ? sc.id : sc.look || "glasses");
+const MOOD_LABEL = { closed: "마음을 닫음", wary: "경계하는 중", soft: "조금 열림", open: "마음을 엶",
+                     hurt: "상처받음", touched: "마음이 움직임", thinking: "생각하는 중" };
+const baseMood = (v) => (v < 30 ? "closed" : v < 50 ? "wary" : v < 70 ? "soft" : "open");
+
+function face(m) {
+  const k = `stroke="${INK}" stroke-width="5" stroke-linecap="round" fill="none"`;
+  const dots = (dx = 0, dy = 0) => `<circle cx="${128 + dx}" cy="${153 + dy}" r="5.5" fill="${INK}"/><circle cx="${172 + dx}" cy="${153 + dy}" r="5.5" fill="${INK}"/>`;
+  const brow = {
+    angry: `<path d="M114 131 L139 139 M186 131 L161 139" ${k}/>`,
+    worried: `<path d="M114 138 L139 128 M186 138 L161 128" ${k}/>`,
+    flat: `<path d="M116 134 L139 133 M161 133 L184 134" ${k}/>`,
+    soft: `<path d="M115 136 Q127 127 139 133 M161 133 Q173 127 185 136" ${k}/>`,
+    up: `<path d="M115 128 Q127 118 139 125 M161 125 Q173 118 185 128" ${k}/>`,
+  };
+  const mouth = {
+    frown: `<path d="M136 195 Q150 185 164 195" ${k}/>`,
+    flat: `<path d="M139 191 L161 191" ${k}/>`,
+    smile: `<path d="M135 187 Q150 199 165 187" ${k}/>`,
+    grin: `<path d="M132 185 Q150 208 168 185 Q150 192 132 185 Z" fill="${INK}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`,
+    o: `<ellipse cx="150" cy="194" rx="6" ry="8" fill="${INK}"/>`,
+    wavy: `<path d="M138 192 Q144 187 150 192 Q156 197 162 192" ${k}/>`,
+  };
+  const lids = `<path d="M118 150 L138 150 M162 150 L182 150" ${k}/>`;
+  const happy = `<path d="M119 157 Q128 145 137 157 M163 157 Q172 145 181 157" ${k}/>`;
+  const blush = `<ellipse cx="112" cy="176" rx="11" ry="6" fill="${OR}" opacity=".4"/><ellipse cx="188" cy="176" rx="11" ry="6" fill="${OR}" opacity=".4"/>`;
+  const nose = `<path d="M151 160 Q143 172 152 175" ${k} stroke-width="4"/>`;
+  return nose + ({
+    closed: brow.angry + dots(0, 2) + lids + mouth.frown,
+    wary: brow.flat + dots() + mouth.flat,
+    soft: brow.soft + dots() + mouth.smile,
+    open: brow.soft + happy + mouth.grin + blush,
+    hurt: brow.worried + dots() + mouth.o,
+    touched: brow.up + dots(0, -1) + mouth.smile + blush,
+    thinking: brow.flat + dots(6, -3) + mouth.wavy,
+  }[m] || "");
+}
+
+function extras(m) {
+  const s = `stroke="${INK}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"`;
+  const star = (x, y, r) => `<path transform="translate(${x} ${y}) scale(${r / 12})" d="M0 -12 L3 -3 L12 0 L3 3 L0 12 L-3 3 L-12 0 L-3 -3 Z" fill="${OR}" ${s} stroke-width="3"/>`;
+  if (m === "hurt") return `<path d="M216 116 Q228 134 216 142 Q204 134 216 116 Z" fill="#fff" ${s} stroke-width="3.5"/>
+    <path d="M232 90 Q240 82 246 92 M240 112 Q250 108 254 118" fill="none" ${s}/>`;
+  if (m === "touched") return star(236, 92, 14) + star(66, 116, 10) + star(250, 140, 7);
+  if (m === "thinking") return `<circle cx="222" cy="92" r="6" fill="#fff" ${s} stroke-width="3"/><circle cx="240" cy="72" r="9" fill="#fff" ${s} stroke-width="3"/><circle cx="264" cy="46" r="13" fill="#fff" ${s} stroke-width="3"/>`;
+  if (m === "closed") return `<g transform="translate(0 -18)"><path d="M62 302 Q150 262 238 302 L240 344 Q150 306 60 344 Z" fill="${INK}" ${s}/>
+    <path d="M96 316 Q150 292 204 316" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="80" cy="322" rx="15" ry="13" fill="#fff" ${s}/><ellipse cx="220" cy="322" rx="15" ry="13" fill="#fff" ${s}/></g>`;
+  return "";
+}
+
+function charSVG(id, mood, vb = "0 0 300 430") {
+  const L = LOOKS[id] || LOOK_PRESETS[id] || LOOKS["perf-drop"];
+  const s = `stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"`;
+  let g = "";
+  if (L.hair === "long") g += `<path d="M84 150 Q76 62 150 60 Q224 62 216 150 L226 262 Q150 282 74 262 Z" fill="${INK}" ${s}/>`;
+  if (L.hair === "bob") g += `<path d="M84 150 Q78 62 150 60 Q222 62 216 150 L220 206 Q150 220 80 206 Z" fill="${INK}" ${s}/>`;
+  g += `<path d="M46 440 C50 300 82 252 122 236 L150 262 L178 236 C218 252 250 300 254 440 Z" fill="${INK}" ${s}/>`;
+  g += `<path d="M136 196 L136 240 Q150 252 164 240 L164 196" fill="#fff" ${s}/>`;
+  if (L.top === "blouse") {
+    g += `<path d="M120 238 Q150 312 180 238 Z" fill="${OR}" ${s}/>`;
+  } else {
+    g += `<path d="M122 236 L150 330 L178 236 Z" fill="#fff" ${s}/>`;
+    const t = L.top === "looseTie" ? ` transform="rotate(12 150 250) translate(3 8)"` : "";
+    g += `<g${t}><path d="M141 258 L159 258 L165 318 L150 334 L135 318 Z" fill="${OR}" ${s}/><path d="M143 244 L157 244 L159 258 L141 258 Z" fill="${OR}" ${s}/></g>`;
+    g += `<path d="M122 234 L140 262 L150 242 Z M178 234 L160 262 L150 242 Z" fill="#fff" ${s} stroke-width="4"/>`;
+  }
+  g += `<path d="M118 246 L140 316 M182 246 L160 316" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`;
+  g += `<ellipse cx="94" cy="156" rx="9" ry="13" fill="#fff" ${s}/><ellipse cx="206" cy="156" rx="9" ry="13" fill="#fff" ${s}/>`;
+  g += `<ellipse cx="150" cy="150" rx="57" ry="63" fill="#fff" ${s}/>`;
+  g += `<path d="${{
+    senior: "M92 140 Q86 82 150 80 Q214 82 208 140 Q204 112 176 104 Q150 120 112 106 Q96 116 92 140 Z",
+    spiky: "M90 138 Q84 92 104 78 L112 54 L128 72 L146 46 L160 70 L180 50 L186 76 Q214 90 210 138 Q200 106 168 100 Q140 112 108 102 Q94 114 90 138 Z",
+    bob: "M92 136 Q92 84 150 82 Q208 84 208 136 L196 120 L150 124 L104 120 Z",
+    long: "M92 142 Q92 84 150 82 Q208 84 208 142 Q198 112 180 104 L172 118 L162 104 Q130 118 112 106 Q98 118 92 142 Z",
+  }[L.hair]}" fill="${INK}" ${s}/>`;
+  g += face(mood);
+  if (L.glasses) g += `<g fill="none" stroke="${INK}" stroke-width="4"><circle cx="128" cy="153" r="16"/><circle cx="172" cy="153" r="16"/><path d="M144 151 Q150 146 156 151"/></g>`;
+  g += extras(mood);
+  return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${g}</svg>`;
+}
+const PORTRAIT_VB = "56 36 188 196";
+
+function banana() {
+  return `<g stroke="${INK}" stroke-width="4" stroke-linejoin="round" fill="${OR}">
+    <path d="M8 72 Q18 52 46 56 Q34 62 30 74 Z"/><path d="M112 72 Q102 52 74 56 Q86 62 90 74 Z"/>
+    <path d="M40 74 Q42 36 56 24 Q54 12 61 8 Q68 14 64 26 Q80 38 80 74 Z"/></g>`;
+}
+
+function heroArt() {
+  const pick = [["delegate-senior", "wary", 0], ["defensive-ace", "closed", 180], ["perf-drop", "soft", 360]];
+  let g = `<path d="M10 404 L690 404" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`;
+  for (const [id, mood, x] of pick) {
+    const inner = charSVG(id, mood).replace(/^<svg[^>]*>|<\/svg>$/g, "");
+    g += `<g transform="translate(${x} 40) scale(0.86)">${inner}</g>`;
+  }
+  g += `<g transform="translate(578 330)">${banana()}</g>`;
+  return `<svg viewBox="0 0 700 420" role="img" aria-label="면담 상대가 될 팀원 캐릭터 세 명">${g}</svg>`;
+}
+
+// ---------- 1. 홈 ----------
+async function loadScenarios() {
+  $("hero-art").innerHTML = heroArt();
+  S.scenarios = await api("/api/scenarios");
+  for (const sc of S.scenarios) {
+    const b = el("button", "card scenario");
+    const head = el("div", "head");
+    const p = el("div", "portrait");
+    p.innerHTML = charSVG(sc.id, baseMood(sc.start), PORTRAIT_VB);
+    const t = el("div");
+    t.append(el("span", "tag", sc.type + " 면담"), el("h3", null, sc.title));
+    head.append(p, t);
+    const lv = el("span", "lvl" + (sc.level === "필수" ? " must" : ""), sc.level === "필수" ? "필수 · 상황 판별" : `난도 ${sc.level}`);
+    t.querySelector(".tag").after(lv);
+    b.append(head, el("p", null, `${sc.name} · ${sc.role}`), el("p", "muted", sc.situation), el("span", "go", "면담 시작 →"));
+    b.onclick = () => start(sc);
+    $("scenario-grid").append(b);
+  }
+}
+
+// ---------- 2. 면담 ----------
+let moodTimer, typeTimer, typeFull = "";
+
+function setMood(mood) {
+  const c = $("char");
+  c.innerHTML = charSVG(lookOf(S.sc), mood);
+  c.setAttribute("aria-label", `${S.sc.name}: ${MOOD_LABEL[mood]}`);
+}
+
+function renderKeys() {
+  const k = $("g-keys");
+  k.replaceChildren(document.createTextNode("마음의 열쇠 "));
+  for (let i = 0; i < S.sc.keys; i++) k.append(el("i", i < S.met.length ? "on" : ""));
+  k.setAttribute("aria-label", `마음의 열쇠 ${S.sc.keys}개 중 ${S.met.length}개를 풀었어요`);
+}
+
+function react(delta, gotKey) {
+  clearTimeout(moodTimer);
+  const c = $("char");
+  const transient = delta <= -6 ? "hurt" : delta >= 8 ? "touched" : null;
+  c.classList.remove("shake", "hop");
+  void c.offsetWidth;  // 같은 애니메이션을 다시 재생하기 위해
+  if (transient) {
+    setMood(transient);
+    c.classList.add(transient === "hurt" ? "shake" : "hop");
+    moodTimer = setTimeout(() => setMood(baseMood(S.openness)), 2400);
+  } else {
+    setMood(baseMood(S.openness));
+  }
+  const pop = $("pop");
+  pop.className = "pop " + dir(delta);
+  void pop.offsetWidth;
+  pop.textContent = sign(delta) + (gotKey ? " 🔑" : "");
+  pop.classList.add("show");
+}
+
+function setGauge(v) {
+  $("g-fill").style.width = v + "%";
+  $("g-label").textContent = `${MOOD_LABEL[baseMood(v)]} · ${v}`;
+  $("g-bar").setAttribute("aria-valuenow", v);
+}
+
+function say(text, cls = "") {
+  clearInterval(typeTimer);
+  const line = $("line");
+  line.className = "line " + cls;
+  typeFull = text;
+  $("next").hidden = true;
+  if (REDUCED || cls) { line.textContent = text; $("next").hidden = !!cls; return; }
+  let i = 0;
+  line.textContent = "";
+  typeTimer = setInterval(() => {
+    line.textContent = text.slice(0, ++i);
+    if (i >= text.length) { clearInterval(typeTimer); $("next").hidden = false; }
+  }, 32);
+}
+$("dialog").onclick = () => {
+  if ($("line").className.trim() !== "line") return;
+  clearInterval(typeTimer);
+  $("line").textContent = typeFull;
+  $("next").hidden = false;
+};
+
+function renderLog() {
+  const log = $("log");
+  log.replaceChildren();
+  S.history.forEach((h, i) => {
+    const p = el("p");
+    p.append(el("span", "who", h.role === "leader" ? "나" : S.sc.name.split(" ")[0]));
+    p.append(document.createTextNode(h.text));
+    if (h.role === "member" && i > 0) p.append(el("span", "chip " + dir(h.delta), `${sign(h.delta)} ${h.grade || ""}`));
+    log.append(p);
+  });
+  log.scrollTop = log.scrollHeight;
+}
+
+// ---------- 말하기 전 체크: 판정 기록으로 규칙에 따라 고른다 (AI 호출 없음) ----------
+const QUESTION_TAGS = ["open_question", "closed_question", "leading_question"];
+const PRESSURE = ["directive", "hearsay", "label", "comparison", "threat", "lecture"];
+
+function tip(tag, text, warn) { return { tag, text, warn }; }
+
+function pickTips() {
+  const judged = S.history.filter((h, i) => h.role === "member" && i > 0);   // 리더 발언마다 붙은 판정
+  const seen = new Set(judged.flatMap((h) => h.behaviors || []));
+  const last = judged.length ? judged[judged.length - 1].behaviors || [] : [];
+  const has = (tags, k) => k.some((x) => tags.includes(x));
+  const tips = [];
+
+  // 1) 방금 발언에 대한 교정
+  if (has(last, PRESSURE)) tips.push(tip("방금 발언", "압박으로 들렸어요. 성격이 아니라 관찰한 행동을 말하고, 지시 대신 상대 생각을 물어보세요.", true));
+  else if (last.includes("righting_reflex")) tips.push(tip("방금 발언", "허락 없는 조언이었어요. 해결책 전에 “혹시 제 생각을 말해도 될까요?”로 허락을 구하거나, 먼저 상대 생각을 물어보세요.", true));
+  else if (last.includes("empty_praise")) tips.push(tip("방금 발언", "격려가 막연했어요. 인정은 구체적인 행동을 짚을 때 힘이 있어요.", true));
+  else if (last.includes("unkeepable_promise")) tips.push(tip("필수 원칙", "지킬 수 없는 비밀 약속이었어요. 보호를 위해 알려야 할 수 있는 범위를 솔직하게 말해 주세요.", true));
+
+  // 2) 경청 균형 (반영:질문, MITI 참고선 1:1)
+  const lastTwo = judged.slice(-2).map((h) => h.behaviors || []);
+  if (lastTwo.length === 2 && lastTwo.every((t) => has(t, QUESTION_TAGS) && !has(t, ["reflection", "complex_reflection", "summary"])))
+    tips.push(tip("경청 · ICF 6", "질문만 이어지고 있어요. 심문처럼 느껴지지 않게, 들은 말을 먼저 반영해 보세요. 예: “~라고 느끼셨군요.”"));
+
+  // 3) 대화 흐름 단계 (GROW + ICF)
+  if (!has([...seen], ["agreement", "purpose"]))
+    tips.push(tip("합의 · ICF 3", "면담 목적과 ‘끝났을 때 무엇이 정리되면 좋을지’를 먼저 함께 정해 보세요. 예: “오늘 이야기가 끝났을 때 무엇이 정리되면 좋겠어요?”"));
+  else if (S.sc.type.includes("피드백") && !seen.has("sbi_fact"))
+    tips.push(tip("피드백 · SBII", "언제·어디서 / 본 행동 / 그 영향을 말한 뒤 의도를 물어보세요. 예: “지난주 ○○ 때 ~하셨는데, 그 뒤로 ~했어요. 그때 어떤 생각이었는지 듣고 싶어요.”"));
+  else if (S.sc.type.includes("피드백") && seen.has("sbi_fact") && !seen.has("intent_check"))
+    tips.push(tip("피드백 · SBII", "사실을 전했다면 이제 의도를 확인할 차례예요. “그때 어떤 의도였어요?”"));
+  else if (S.openness < 50)
+    tips.push(tip("저항 · OARS", "아직 방어적이에요. 설득보다 열린 질문과 반영으로 마음이 걸리는 지점을 들어 보세요."));
+  else if (S.met.length < S.sc.keys)
+    tips.push(tip("인식 환기 · ICF 7", "아직 풀리지 않은 사정이 있어요. 판단 없는 열린 질문으로 한 단계 더 들어가 보세요. 예: “그 이야기를 조금 더 들려줄 수 있어요?”"));
+  else if (!seen.has("action_plan"))
+    tips.push(tip("실행 · ICF 8", "팀원이 직접 다음 행동·시점·필요한 지원을 정하게 물어보세요. 예: “먼저 무엇을 언제까지 해 보고, 제가 도울 일은 뭘까요?”"));
+  else
+    tips.push(tip("마무리", "합의한 내용을 요약해 확인하고, 다음 점검 시점을 정하세요."));
+
+  // 4) 상황 판별 원칙은 매번 짧게 (위기 신호를 놓치지 않도록)
+  if (judged.length >= 1 && tips.length < 3)
+    tips.push(tip("상황 판별", "팀원 말 속에 괴롭힘·건강 위기 같은 보호가 필요한 신호가 있다면, 코칭을 멈추고 절차 안내로 바꾸세요."));
+  return tips.slice(0, 3);
+}
+
+function renderTips() {
+  $("guide-approach").replaceChildren(el("b", null, "추천 접근 "), document.createTextNode(S.sc.approach));
+  const ul = $("tips");
+  ul.replaceChildren();
+  for (const t of pickTips()) {
+    const li = el("li", t.warn ? "warn" : "");
+    li.append(el("span", "tag", t.tag), document.createTextNode(t.text));
+    ul.append(li);
+  }
+}
+
+// 리포트의 '이 발언 전으로 돌아가기': n번째 리더 발언 직전 상태로 되돌려 다르게 말해 본다.
+function rewindTo(n) {
+  let count = 0, idx = -1;
+  S.history.forEach((h, i) => { if (h.role === "leader" && ++count === n && idx < 0) idx = i; });
+  if (idx < 0) return;
+  const before = S.history[idx - 1];  // 직전 팀원 응답: 그때의 마음 열림과 열쇠
+  const original = S.history[idx].text;
+  S.history = S.history.slice(0, idx);
+  S.openness = before.openness;
+  S.met = before.met || [];
+  show("talk");
+  setGauge(S.openness);
+  renderKeys();
+  setMood(baseMood(S.openness));
+  renderLog();
+  renderTips();
+  $("mine").replaceChildren(el("b", null, "다시 말하기 "), document.createTextNode(`이전에는 “${original}”라고 했어요.`));
+  say(before.text);
+  $("input").value = "";
+  $("input").focus();
+}
+
+function start(sc) {
+  clearTimeout(moodTimer);
+  S.sc = sc;
+  S.openness = sc.start;
+  S.met = [];
+  S.history = [{ role: "member", text: sc.opening, openness: sc.start, delta: 0 }];
+  $("t-type").textContent = sc.type + " 면담";
+  $("t-title").textContent = `${sc.title} · ${sc.name}`;
+  $("t-who").textContent = `${sc.name} · ${sc.role}`;
+  $("t-situation").textContent = sc.situation;
+  $("t-mission").textContent = sc.mission;
+  $("d-name").textContent = sc.name;
+  $("mine").textContent = "";
+  $("char").classList.remove("shake", "hop");
+  setGauge(sc.start);
+  renderKeys();
+  setMood(baseMood(sc.start));
+  renderLog();
+  renderTips();
+  show("talk");
+  say(sc.opening);
+  speak(sc.opening);
+  $("input").value = "";
+  $("input").focus();
+}
+
+function setBusy(b) {
+  S.busy = b;
+  for (const id of ["btn-send", "btn-end", "btn-restart", "btn-back"]) $(id).disabled = b;
+}
+
+function showMine(text) {
+  const m = $("mine");
+  m.replaceChildren(el("b", null, "나 "), document.createTextNode(text));
+}
+
+async function send() {
+  const text = $("input").value.trim();
+  if (!text || S.busy) return;
+  S.history.push({ role: "leader", text });
+  $("input").value = "";
+  setBusy(true);
+  clearTimeout(moodTimer);
+  showMine(text);
+  setMood("thinking");
+  say("……", "waiting");
+  renderLog();
+  try {
+    const r = await api("/api/turn", { scenario: scParam(), history: S.history, openness: S.openness, met: S.met });
+    S.openness = r.openness;
+    S.met = r.met || [];
+    S.history.push({ role: "member", text: r.reply, delta: r.delta, openness: r.openness, reason: r.reason,
+                     grade: r.grade, behaviors: r.behaviors, evidence: r.evidence, met: S.met });
+    setGauge(r.openness);
+    renderKeys();
+    renderTips();
+    react(r.delta, (r.new_met || []).length > 0);
+    say(r.reply);
+    speak(r.reply);
+  } catch (e) {
+    S.history.pop();  // 실패한 발언은 기록에서 빼고 입력창에 되돌려 다시 보낼 수 있게 한다.
+    $("input").value = text;
+    setMood(baseMood(S.openness));
+    say(e.message, "error");
+  } finally {
+    renderLog();
+    setBusy(false);
+    $("input").focus();
+  }
+}
+
+$("composer").onsubmit = (e) => { e.preventDefault(); send(); };
+$("input").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+};
+$("btn-restart").onclick = () => start(S.sc);
+$("btn-back").onclick = () => show("pick");
+$("home-link").onclick = () => { if (!S.busy) show("pick"); };
+$("home-link").onkeydown = (e) => { if (e.key === "Enter") $("home-link").click(); };
+$("btn-end").onclick = async () => {
+  if (S.history.filter((h) => h.role === "leader").length < 2) {
+    say("코칭을 받으려면 두 번 이상 대화해 주세요.", "error");
+    return;
+  }
+  setBusy(true);
+  const rep = $("report");
+  rep.replaceChildren(section(null, el("p", null, "대화를 복기하고 코칭을 준비하는 중입니다… (10~20초)")));
+  show("report");
+  try {
+    renderReport(await api("/api/coach", { scenario: scParam(), history: S.history, met: S.met }));
+  } catch (e) {
+    const back = el("button", "btn", "면담으로 돌아가기");
+    back.onclick = () => show("talk");
+    rep.replaceChildren(section(null, el("p", "line error", e.message), back));
+  } finally {
+    setBusy(false);
+  }
+};
+
+// ---------- 3. 코칭 리포트 ----------
+function section(title, ...children) {
+  const s = el("section", "card");
+  if (title) s.append(el("h3", null, title));
+  s.append(...children);
+  return s;
+}
+
+function scoreEl(n) {
+  n = Number(n) || 0;
+  return n ? el("span", "score", `${n} / 5`) : el("span", "score none", "시도하지 않음");
+}
+
+function list(items) {
+  const ul = el("ul");
+  for (const t of items || []) ul.append(el("li", null, t));
+  return ul;
+}
+
+function svgEl(tag, attrs) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+function sparkline() {
+  const pts = S.history.filter((h) => h.role === "member").map((h) => h.openness);
+  const w = 600, h = 100, pad = 10;
+  const x = (i) => pad + (pts.length < 2 ? 0 : i * (w - 2 * pad) / (pts.length - 1));
+  const y = (v) => h - pad - v * (h - 2 * pad) / 100;
+  const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "spark", preserveAspectRatio: "none",
+                             role: "img", "aria-label": "마음 열림 변화: " + pts.join(" → ") });
+  svg.append(svgEl("line", { x1: pad, x2: w - pad, y1: y(70), y2: y(70), stroke: "#bbb", "stroke-dasharray": "6 6", "vector-effect": "non-scaling-stroke" }),
+             svgEl("polyline", { points: pts.map((v, i) => `${x(i)},${y(v)}`).join(" "), fill: "none",
+                                 stroke: OR, "stroke-width": 4, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+  const wrap = el("div");
+  wrap.append(svg, el("p", "muted", `시작 ${pts[0]} → 마지막 ${pts[pts.length - 1]} · 점선(70)을 넘으면 팀원이 숨은 사정을 털어놓습니다.`));
+  return wrap;
+}
+
+function renderReport(c) {
+  const rep = $("report");
+  rep.replaceChildren();
+  const head = el("section", "card rhead");
+  const p = el("div", "portrait");
+  p.innerHTML = charSVG(lookOf(S.sc), baseMood(S.openness), PORTRAIT_VB);
+  const t = el("div");
+  const total = el("div", "total");
+  total.append(el("b", null, String(c.total ?? "-")), el("span", null, "/ 100"),
+               el("span", "muted", " · ICF 역량 기반 5축 루브릭, 연습용 참고치"));
+  t.append(el("span", "tag", `${S.sc.type} 면담 · ${S.sc.title}`), el("h2", null, "코칭 리포트"), total, el("p", null, c.summary || ""));
+  head.append(p, t);
+  rep.append(head);
+  S.lastReport = c;
+  const prev = saveSession(c);  // 이 브라우저에 저장하고, 같은 상황의 직전 기록을 받아 비교한다.
+
+  if (prev) {
+    const d = c.total - prev.total;
+    const chips = el("div", "compare");
+    for (const a of (c.axes || []).filter((x) => !x.na)) {
+      const before = prev.axes[a.name];
+      if (before == null) continue;
+      const dd = a.score - before;
+      chips.append(el("span", dd > 0 ? "delta-up" : dd < 0 ? "delta-down" : "", `${a.name} ${before}→${a.score}${dd > 0 ? " ▲" : dd < 0 ? " ▼" : ""}`));
+    }
+    const line = el("p");
+    line.append(document.createTextNode(`지난 연습(${fmtDate(prev.at)}) ${prev.total}점 → 이번 ${c.total}점 `),
+                el("span", d > 0 ? "delta-up" : d < 0 ? "delta-down" : "", `(${d >= 0 ? "+" : ""}${d}점)`));
+    rep.append(section("지난번과 비교", line, chips,
+      el("p", "muted", `마음 열림 ${prev.end} → ${S.openness} · 마음의 열쇠 ${prev.keys} → ${S.met.length}/${S.sc.keys}`)));
+  }
+
+  if (c.reflection) {
+    const r = c.reflection;
+    const top = el("p");
+    top.append(el("span", "trust " + (r.trust === "올라감" ? "up" : r.trust === "떨어짐" ? "down" : ""), `팀장님에 대한 신뢰 ${r.trust}`),
+               el("span", "muted", `  마음 열림 ${r.start} → ${r.end}`));
+    const body = [el("p", null, `“${r.thoughts}”`), el("p", null, "팀장님에 대해: " + r.about_leader), el("p", null, "앞으로: " + r.next)];
+    if (r.unsaid) body.push(el("p", "muted", "끝내 말하지 못한 것: " + r.unsaid));
+    rep.append(section(`면담 후 ${S.sc.name}의 속마음`, top, ...body,
+      el("p", "src", "팀원 AI가 면담 기록만 보고 쓴 상상 속 독백이에요. 실제 팀원의 생각이 아니라, 팀원 입장에서 내 말을 돌아보는 연습 도구예요.")));
+  }
+
+  const mailInput = el("input");
+  Object.assign(mailInput, { type: "email", placeholder: "받는 사람 메일 주소", value: store.get("oc.mail", "") });
+  mailInput.setAttribute("aria-label", "받는 사람 메일 주소");
+  const mailBtn = el("button", "btn primary", "메일로 보내기");
+  const mailMsg = el("p", "muted", "이 리포트는 '내 성장' 탭에 자동 저장됐어요.");
+  mailBtn.onclick = async () => {
+    store.set("oc.mail", mailInput.value.trim());
+    mailBtn.disabled = true;
+    try { mailMsg.textContent = await sendMail(c, mailInput.value.trim()); }
+    catch (e) { mailMsg.textContent = e.message; }
+    finally { mailBtn.disabled = false; }
+  };
+  const pdfBtn = el("button", "btn", "PDF로 저장(인쇄)");
+  pdfBtn.onclick = () => window.print();
+  const htmlBtn = el("button", "btn", "HTML 파일로 저장");
+  htmlBtn.onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([reportHTML(c)], { type: "text/html" }));
+    a.download = `1on1-리포트-${S.sc.name}-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+  };
+  const mrow = el("div", "mailrow");
+  mrow.append(mailInput, mailBtn, pdfBtn, htmlBtn);
+  const share = section("리포트 저장·보내기", mrow, mailMsg);
+  share.classList.add("noprint");  // 맨 아래에 붙인다.
+
+  if (c.red_flags?.length) {
+    const f = section("재연습이 필요해요 (필수 통과 항목)", list(c.red_flags),
+      el("p", "muted", "아래 점수와 상관없이, 실제 면담에서 큰 피해로 이어질 수 있는 행동이에요. 같은 상황을 다시 연습해 보세요."));
+    f.classList.add("flags");
+    rep.append(f);
+  }
+
+  if (c.axes?.length) {
+    const box = el("div");
+    for (const a of c.axes) {
+      const row = el("div", "axis");
+      const h = el("div", "axis-head");
+      h.append(el("b", null, `${a.name}`), el("span", "muted", `${a.ref} · ${a.weight}점`));
+      if (a.na) h.append(el("span", "score none", "이 상황에서는 채점하지 않아요"));
+      else {
+        const dots = el("span", "dots");
+        for (let i = 1; i <= 5; i++) dots.append(el("i", i <= a.score ? "on" : ""));
+        h.append(dots, el("span", "score" + (a.score ? "" : " none"), a.score ? `${a.score} / 5` : "시도하지 않음"));
+      }
+      row.append(h);
+      if (!a.na) {
+        if (a.quote) row.append(el("q", null, a.quote));
+        if (a.comment) row.append(el("p", null, a.comment));
+        if (a.alternative) {
+          const alt = el("div", "alt");
+          alt.append(el("b", null, "대안 "), document.createTextNode(a.alternative));
+          row.append(alt);
+        }
+        row.append(el("p", "anchor", "기준 — " + a.anchors));
+      }
+      box.append(row);
+    }
+    rep.append(section("역량별 점수", box,
+      el("p", "src", "합의·경청·질문·실행은 ICF 핵심역량(2025) 행동지표, 피드백은 SBI·SBII(CCL) 기준. 가중치와 점수 기준은 설계 제안값이며, 사람 평가자와의 일치도 검증 전입니다.")));
+  }
+
+  rep.append(section("팀원의 마음 변화", sparkline()));
+  if (c.hidden_reveal) rep.append(section(`${S.sc.name}의 숨은 사정`, el("p", null, c.hidden_reveal)));
+
+  if (c.conditions?.length) {
+    const box = el("div");
+    for (const cd of c.conditions) {
+      const row = el("div", "cond" + (cd.met ? " on" : ""));
+      row.append(el("b", null, cd.met ? "✓" : "–"), el("span", null, cd.desc));
+      box.append(row);
+    }
+    const got = c.conditions.filter((x) => x.met).length;
+    rep.append(section(`마음의 열쇠 ${got} / ${c.conditions.length}`,
+      el("p", "muted", "팀원의 위협 반응(SCARF 모델)에 맞춰 정한 조건이에요. 모두 풀어야 마음 열림이 70을 넘습니다."), box));
+  }
+
+  if (c.habits && (c.habits.good.length || c.habits.bad.length)) {
+    const chips = (items, cls) => {
+      const d = el("div", "habits " + cls);
+      for (const [label, n] of items) d.append(el("span", null, `${label} ${n}회`));
+      if (!items.length) d.append(el("span", null, "없음"));
+      return d;
+    };
+    rep.append(section("내 대화 습관", el("p", "muted", "발언마다 판정 AI가 붙인 행동 태그를 센 값이에요 (동기강화상담 OARS 기준)."),
+      el("h4", null, "도움이 된 행동"), chips(c.habits.good, "good"), el("h4", null, "마음을 닫게 한 행동"), chips(c.habits.bad, "bad")));
+  }
+
+  if (c.metrics?.length) {
+    const grid = el("div", "metrics");
+    for (const m of c.metrics) {
+      const d = el("div", "metric");
+      d.append(el("small", null, m.label), el("b", null, m.value), el("small", null, m.note));
+      grid.append(d);
+    }
+    rep.append(section("대화 계량지표 (참고용)", grid,
+      el("p", "src", "동기면담 충실도 도구 MITI 4.2.1의 행동 빈도 지표를 차용했어요. 상담용 기준이라 합격선이 아니라, 연습을 거듭하며 변화 추이를 보는 용도예요.")));
+  }
+
+  // 리더 n번째 발언 → 그 직후 팀원 반응(실제 변화량은 AI 코칭이 아니라 기록에서 가져온다)
+  const replies = [];
+  S.history.forEach((h, i) => { if (h.role === "leader") replies.push(S.history[i + 1]); });
+
+  if (c.turning_points?.length) {
+    const box = el("div");
+    for (const tp of c.turning_points) {
+      const r = replies[(Number(tp.turn) || 0) - 1];
+      const card = el("div", "tp " + (r ? dir(r.delta) : ""));
+      const title = el("span", "muted", `리더 ${tp.turn}번째 발언`);
+      if (r) title.append(el("span", "chip " + dir(r.delta), sign(r.delta)));
+      const alt = el("div", "alt");
+      alt.append(el("b", null, "이렇게 말해 보세요 "), document.createTextNode(tp.alternative || ""));
+      const n = Number(tp.turn) || 0;
+      const retry = el("button", "btn", "이 발언 전으로 돌아가 다시 말하기");
+      retry.style.marginTop = "8px";
+      retry.onclick = () => rewindTo(n);
+      card.append(title, el("q", null, tp.quote || ""), el("p", null, tp.effect || ""), alt);
+      if (r) card.append(retry);
+      box.append(card);
+    }
+    rep.append(section("반응이 달라진 지점", box));
+  }
+
+  const a = el("div"); a.append(el("h3", null, "잘한 점"), list(c.strengths));
+  const b = el("div"); b.append(el("h3", null, "다음 연습에서 해 볼 것"), list(c.next_practice));
+  const cols = el("div", "cols"); cols.append(a, b);
+  rep.append(section(null, cols));
+
+  const det = el("details");
+  det.append(el("summary", null, "내 발언과 팀원 속마음 다시 보기"));
+  S.history.filter((h) => h.role === "leader").forEach((h, n) => {
+    const r = replies[n];
+    const p = el("p");
+    p.style.margin = "10px 0";
+    p.append(el("b", null, `${n + 1}. `), document.createTextNode(h.text));
+    if (r) p.append(el("br"), el("span", "chip " + dir(r.delta), `${sign(r.delta)} ${r.grade || ""}`),
+                    el("span", "muted", " 판정 근거: " + (r.evidence || "-")), el("br"), el("span", "muted", "속마음: " + (r.reason || "-")));
+    det.append(p);
+  });
+  rep.append(section("대화 복기", det));
+
+  const again = el("button", "btn primary", "같은 상황 다시 연습");
+  again.onclick = () => start(S.sc);
+  const other = el("button", "btn", "다른 상황 고르기");
+  other.onclick = () => show("pick");
+  const row = el("div", "btnrow"); row.append(again, other);
+  rep.append(share, section(null, row));
+}
+
+// ---------- 목소리 (OpenAI TTS) ----------
+const VOICE = {
+  "delegate-senior": ["onyx", "40대 중반 남성. 낮고 건조한 목소리, 말수가 적고 조심스러운 존댓말."],
+  "perf-drop": ["coral", "30대 초반 여성. 지치고 작은 목소리, 자책하듯 머뭇거리는 존댓말."],
+  "defensive-ace": ["ash", "30대 중반 남성. 빠르고 자신감 있는, 살짝 날이 선 존댓말."],
+  "crisis-signal": ["shimmer", "20대 후반 여성. 작고 떨리는 목소리, 자주 망설이는 존댓말."],
+};
+S.voiceOn = store.get("oc.voice", true);
+let audio = null, speakId = 0;
+
+function stopVoice() { speakId++; if (audio) { audio.pause(); audio = null; } }
+
+async function speak(text) {
+  stopVoice();
+  if (!S.voiceOn || !text || !S.sc) return;
+  const my = speakId;
+  const [voice, tone] = VOICE[S.sc.id] || [S.sc.voice || "alloy", S.sc.tone || ""];
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice, tone }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요.");
+    const url = URL.createObjectURL(await r.blob());
+    if (my !== speakId) return URL.revokeObjectURL(url);  // 그 사이 다른 대사가 시작됐다.
+    audio = new Audio(url);
+    audio.onended = () => URL.revokeObjectURL(url);
+    await audio.play();
+  } catch (e) {
+    console.warn("목소리 재생 실패:", e.message);  // 목소리는 부가 기능이라 대화는 계속한다.
+  }
+}
+
+function renderVoiceBtn() {
+  $("voice-btn").setAttribute("aria-pressed", String(S.voiceOn));
+  $("voice-btn").textContent = S.voiceOn ? "🔊 목소리 켜짐" : "🔇 목소리 꺼짐";
+}
+$("voice-btn").onclick = (e) => {
+  e.stopPropagation();  // 대화창 클릭(대사 넘기기)으로 번지지 않게
+  S.voiceOn = !S.voiceOn;
+  store.set("oc.voice", S.voiceOn);
+  renderVoiceBtn();
+  if (!S.voiceOn) stopVoice();
+};
+renderVoiceBtn();
+
+// ---------- 리포트 저장·메일 ----------
+const sessionKey = (sc) => (sc.custom ? `${sc.memberId}:${sc.topic}` : sc.id);
+
+function saveSession(c) {
+  const all = store.get("oc.sessions", []);
+  const key = sessionKey(S.sc);
+  const prev = all.filter((x) => x.key === key).pop() || null;
+  const s = {
+    at: new Date().toISOString(), key, title: S.sc.title, name: S.sc.name, total: c.total,
+    axes: Object.fromEntries((c.axes || []).filter((a) => !a.na).map((a) => [a.name, a.score])),
+    flags: (c.red_flags || []).length, end: S.openness, keys: `${S.met.length}/${S.sc.keys}`,
+    summary: c.summary || "", reflection: c.reflection || null,
+  };
+  all.push(s);
+  store.set("oc.sessions", all.slice(-200));
+  if (S.sc.custom) {
+    const team = store.get("oc.team", []);
+    const m = team.find((x) => x.id === S.sc.memberId);
+    if (m) { m.last = { at: s.at, total: s.total, topic: S.sc.topic, ...(c.reflection || {}) }; store.set("oc.team", team); }
+  }
+  return prev;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+function reportHTML(c) {
+  const td = "padding:6px;border-top:1px solid #ddd;vertical-align:top";
+  const rows = (c.axes || []).map((a) => `<tr><td style="${td}"><b>${esc(a.name)}</b><br><small>${esc(a.ref)}</small></td>
+    <td style="${td};text-align:center;white-space:nowrap">${a.na ? "해당 없음" : `${a.score} / 5`}</td>
+    <td style="${td}">${esc(a.comment)}${a.alternative ? `<br><b>대안</b> ${esc(a.alternative)}` : ""}</td></tr>`).join("");
+  const li = (xs) => (xs || []).map((x) => `<li>${esc(x)}</li>`).join("");
+  const r = c.reflection;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>1on1 코칭 리포트</title></head>
+<body style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:720px;margin:0 auto;padding:20px;color:#111;line-height:1.6">
+<h1 style="font-size:22px">1on1 코칭 리포트 — ${esc(S.sc.title)} · ${esc(S.sc.name)}</h1>
+<p style="color:#666">${esc(new Date().toLocaleString("ko-KR"))} · ICF 역량 기반 5축 루브릭 (연습용 참고치)</p>
+<p style="font-size:32px;font-weight:900;margin:8px 0">${c.total} <span style="font-size:16px">/ 100</span></p>
+${(c.red_flags || []).length ? `<p style="color:#D92D20"><b>재연습 필요:</b> ${esc(c.red_flags.join(", "))}</p>` : ""}
+<p>${esc(c.summary)}</p>
+<h2 style="font-size:17px">역량별 점수</h2><table style="border-collapse:collapse;width:100%;font-size:14px">${rows}</table>
+${r ? `<h2 style="font-size:17px">면담 후 ${esc(S.sc.name)}의 속마음</h2><p>신뢰 ${esc(r.trust)} (마음 열림 ${r.start} → ${r.end})</p>
+<p>“${esc(r.thoughts)}”</p><p>팀장님에 대해: ${esc(r.about_leader)}</p>` : ""}
+<h2 style="font-size:17px">잘한 점</h2><ul>${li(c.strengths)}</ul>
+<h2 style="font-size:17px">다음 연습에서 해 볼 것</h2><ul>${li(c.next_practice)}</ul>
+<p style="color:#666;font-size:12px">AI가 만든 연습용 참고 자료이며 인사평가에 쓰지 않습니다.</p></body></html>`;
+}
+
+function reportText(c) {
+  const axes = (c.axes || []).filter((a) => !a.na).map((a) => `- ${a.name} ${a.score}/5: ${a.comment}`).join("\n");
+  return `1on1 코칭 리포트 — ${S.sc.title} · ${S.sc.name}\n총점 ${c.total}/100\n\n${c.summary}\n\n${axes}\n\n다음 연습에서 해 볼 것\n` +
+         (c.next_practice || []).map((x) => `- ${x}`).join("\n");
+}
+
+async function sendMail(c, to) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) throw new Error("받는 사람 메일 주소를 확인해 주세요.");
+  const subject = `[1on1 코칭 리포트] ${S.sc.title} · ${c.total}점`;
+  try {
+    await api("/api/mail", { to, subject, html: reportHTML(c), text: reportText(c) });
+    return `${to}로 리포트를 보냈어요.`;
+  } catch (e) {
+    if (!e.fallback) throw e;
+    // 서버에 메일 설정이 없으면 메일 앱 초안으로 대신한다(본문은 요약만 들어간다).
+    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(reportText(c).slice(0, 1800))}`;
+    return "메일 앱에서 초안을 열었어요. 전체 리포트는 'HTML 파일로 저장'해 첨부해 주세요.";
+  }
+}
+
+// ---------- 내 성장 ----------
+function growthChart(list) {
+  const w = 600, h = 160, pad = 24;
+  const x = (i) => pad + (list.length < 2 ? 0 : i * (w - 2 * pad) / (list.length - 1));
+  const y = (v) => h - pad - v * (h - 2 * pad) / 100;
+  const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "growth-chart", role: "img",
+                             "aria-label": "총점 변화: " + list.map((s) => s.total).join(" → ") });
+  for (const v of [0, 50, 100]) svg.append(svgEl("line", { x1: pad, x2: w - pad, y1: y(v), y2: y(v), stroke: "#e5e5e5" }));
+  svg.append(svgEl("polyline", { points: list.map((s, i) => `${x(i)},${y(s.total)}`).join(" "), fill: "none", stroke: OR, "stroke-width": 4, "stroke-linejoin": "round" }));
+  list.forEach((s, i) => {
+    svg.append(svgEl("circle", { cx: x(i), cy: y(s.total), r: 6, fill: "#fff", stroke: INK, "stroke-width": 3 }));
+    const t = svgEl("text", { x: x(i), y: y(s.total) - 12, "text-anchor": "middle", "font-size": 13, "font-weight": 700 });
+    t.textContent = s.total;
+    svg.append(t);
+  });
+  return svg;
+}
+
+function renderGrowth() {
+  const all = store.get("oc.sessions", []);
+  const body = $("growth-body");
+  body.replaceChildren();
+  if (!all.length) { body.append(section(null, el("p", null, "아직 기록이 없어요. 면담을 마치고 코칭을 받으면 여기에 쌓여요."))); return; }
+  const groups = {};
+  for (const s of all) (groups[s.key] ||= []).push(s);
+  const avg = Math.round(all.reduce((a, s) => a + s.total, 0) / all.length);
+  body.append(section(null, el("p", null, `총 ${all.length}번 연습 · 평균 ${avg}점 · 최근 ${fmtDate(all[all.length - 1].at)}`)));
+  for (const list of Object.values(groups).reverse()) {
+    const first = list[0], last = list[list.length - 1], d = last.total - first.total;
+    const h = el("p");
+    h.append(document.createTextNode(`${list.length}번 연습 · 처음 ${first.total}점 → 최근 ${last.total}점 `));
+    if (list.length > 1) h.append(el("span", d > 0 ? "delta-up" : d < 0 ? "delta-down" : "", `(${d >= 0 ? "+" : ""}${d}점)`));
+    const names = Object.keys(last.axes);
+    const table = el("table", "hist");
+    const hr = el("tr");
+    for (const n of ["날짜", "총점", ...names, "열쇠", "재연습"]) hr.append(el("th", null, n));
+    table.append(hr);
+    for (const s of list) {
+      const tr = el("tr");
+      tr.append(el("td", null, fmtDate(s.at)), el("td", null, String(s.total)));
+      for (const n of names) tr.append(el("td", null, s.axes[n] == null ? "-" : String(s.axes[n])));
+      tr.append(el("td", null, s.keys), el("td", null, s.flags ? `${s.flags}건` : "-"));
+      table.append(tr);
+    }
+    body.append(section(`${last.title} · ${last.name}`, h, ...(list.length > 1 ? [growthChart(list)] : []), table));
+  }
+  const clear = el("button", "btn", "기록 모두 지우기");
+  clear.onclick = () => { if (confirm("이 브라우저에 저장된 연습 기록을 모두 지울까요? 되돌릴 수 없어요.")) { store.set("oc.sessions", []); renderGrowth(); } };
+  body.append(section(null, clear));
+}
+
+// ---------- 우리 팀: 맞춤 면담 캐릭터 ----------
+const TOPICS = ["위임", "성과 피드백", "행동 피드백", "동기·몰입", "커리어·성장", "근태·컨디션"];
+
+$("member-form").onsubmit = (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const team = store.get("oc.team", []);
+  if (team.length >= 30) return alert("팀원은 30명까지 넣을 수 있어요.");
+  team.push({ id: Date.now().toString(36), alias: f.alias.trim(), age: f.age.trim(), rank: f.rank.trim(), mbti: f.mbti.trim(),
+              job: f.job.trim(), traits: f.traits.trim(), notes: f.notes.trim(), look: f.look, voice: f.voice, scenarios: {} });
+  store.set("oc.team", team);
+  e.target.reset();
+  renderTeam();
+};
+
+function renderTeam() {
+  const box = $("members");
+  box.replaceChildren();
+  const team = store.get("oc.team", []);
+  if (!team.length) { box.append(el("p", "muted", "아직 팀원이 없어요. 위에서 팀원을 추가해 주세요.")); return; }
+  for (const m of team) {
+    const card = el("section", "card member");
+    const head = el("div", "head");
+    const p = el("div", "portrait");
+    p.innerHTML = charSVG(m.look, m.last ? baseMood(m.last.end ?? 30) : "wary", PORTRAIT_VB);
+    const t = el("div");
+    t.append(el("h3", null, `${m.alias} ${m.rank}`.trim()), el("p", "muted", [m.age, m.mbti, m.job].filter(Boolean).join(" · ")));
+    head.append(p, t);
+    card.append(head);
+    if (m.traits) card.append(el("p", null, "성향: " + m.traits));
+    if (m.notes) card.append(el("p", null, "특이점: " + m.notes));
+    if (m.last) {
+      const last = el("div", "last");
+      const top = el("p");
+      top.append(el("b", null, `${fmtDate(m.last.at)} ${m.last.topic} 면담 · ${m.last.total}점 `));
+      if (m.last.trust) top.append(el("span", "trust " + (m.last.trust === "올라감" ? "up" : m.last.trust === "떨어짐" ? "down" : ""), `신뢰 ${m.last.trust}`));
+      last.append(top);
+      if (m.last.about_leader) last.append(el("p", null, `팀장님에 대해: “${m.last.about_leader}”`));
+      card.append(last);
+    }
+    const gen = el("div", "gen");
+    const sel = el("select");
+    for (const tp of TOPICS) sel.append(Object.assign(el("option", null, tp + " 면담"), { value: tp }));
+    sel.setAttribute("aria-label", "면담 주제");
+    const note = el("textarea");
+    Object.assign(note, { rows: 2, maxLength: 400, placeholder: "이번 면담 상황 메모 (선택): 예) 다음 달 신규 행사 기획을 맡기고 싶음" });
+    note.setAttribute("aria-label", "면담 상황 메모");
+    const make = el("button", "btn primary", "면담 캐릭터 만들기");
+    const again = el("button", "btn", "지난 캐릭터로 다시 연습");
+    const msg = el("p", "hyp", "같은 주제는 '지난 캐릭터로 다시 연습'해야 점수 변화를 공정하게 비교할 수 있어요.");
+    const syncAgain = () => { again.hidden = !m.scenarios[sel.value]; };
+    sel.onchange = syncAgain;
+    syncAgain();
+    again.onclick = () => start(m.scenarios[sel.value]);
+    make.onclick = async () => {
+      make.disabled = true;
+      make.textContent = "캐릭터 만드는 중… (10초 안팎)";
+      try {
+        const sc = await api("/api/generate", { profile: m, topic: sel.value, note: note.value });
+        Object.assign(sc, { id: `custom-${m.id}-${sel.value}`, custom: true, memberId: m.id, topic: sel.value, look: m.look, voice: m.voice,
+                            tone: [m.age, m.rank, m.traits].filter(Boolean).join(", "), keys: Object.keys(sc.conditions).length });
+        const team2 = store.get("oc.team", []);
+        const mm = team2.find((x) => x.id === m.id);
+        if (mm) { mm.scenarios[sel.value] = sc; store.set("oc.team", team2); }
+        start(sc);
+      } catch (err) {
+        msg.textContent = err.message;
+      } finally {
+        make.disabled = false;
+        make.textContent = "면담 캐릭터 만들기";
+      }
+    };
+    const del = el("button", "btn", "삭제");
+    del.onclick = () => {
+      if (!confirm(`${m.alias} 팀원 정보와 만든 캐릭터를 지울까요? 되돌릴 수 없어요.`)) return;
+      store.set("oc.team", store.get("oc.team", []).filter((x) => x.id !== m.id));
+      renderTeam();
+    };
+    const row = el("div", "btnrow");
+    row.append(make, again, del);
+    gen.append(sel, note, row, msg);
+    card.append(gen);
+    box.append(card);
+  }
+}
+
+// ---------- 코칭 도우미 챗봇 ----------
+const bot = { msgs: [], busy: false };
+
+function botContext() {
+  if (!S.sc) return "";
+  const view = ["talk", "report", "team", "growth"].find((id) => !$(id).hidden) || "pick";
+  const lines = [`연습 상황: ${S.sc.title} (${S.sc.name}, ${S.sc.role})`, `추천 접근: ${S.sc.approach}`];
+  if (view === "talk") {
+    lines.push(`마음 열림 ${S.openness}, 마음의 열쇠 ${S.met.length}/${S.sc.keys}`);
+    lines.push("최근 대화:", ...S.history.slice(-6).map((h) => `${h.role === "leader" ? "리더" : "팀원"}: ${h.text}`));
+  }
+  if (view === "report" && S.lastReport) lines.push(`방금 리포트: ${S.lastReport.total}점. ${S.lastReport.summary}`);
+  return lines.join("\n");
+}
+
+async function botAsk(q) {
+  q = q.trim();
+  if (!q || bot.busy) return;
+  bot.busy = true;
+  const log = $("bot-log");
+  log.append(el("div", "u", q));
+  const ans = el("div", "b", "생각하는 중…");
+  log.append(ans);
+  log.scrollTop = log.scrollHeight;
+  bot.msgs.push({ role: "user", content: q });
+  try {
+    const r = await api("/api/assistant", { messages: bot.msgs, context: botContext() });
+    bot.msgs.push({ role: "assistant", content: r.reply });
+    ans.textContent = r.reply;
+  } catch (e) {
+    bot.msgs.pop();
+    ans.textContent = e.message;
+  } finally {
+    bot.busy = false;
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+$("bot-open").onclick = () => { $("bot").hidden = false; $("bot-open").hidden = true; $("bot-input").focus(); };
+$("bot-close").onclick = () => { $("bot").hidden = true; $("bot-open").hidden = false; };
+$("bot-form").onsubmit = (e) => { e.preventDefault(); const q = $("bot-input").value; $("bot-input").value = ""; botAsk(q); };
+$("bot-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("bot-form").requestSubmit(); } };
+document.querySelectorAll("#bot-chips button").forEach((b) => (b.onclick = () => botAsk(b.textContent)));
+document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { if (!S.busy) show(b.dataset.go); }));
+
+loadScenarios().catch((e) => $("scenario-grid").append(el("p", "line error", e.message)));
+show("pick");
+</script>
+</body>
+</html>
