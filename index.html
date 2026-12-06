@@ -199,17 +199,19 @@
   .skill-picker button[aria-checked="true"] { background: var(--or); box-shadow: 2px 2px 0 var(--ink); }
   .skill-card { margin-top: 14px; }
   .skill-card h3 { margin: 0 0 4px; font-size: 18px; }
-  .skill-card .steps2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
-  .skill-card .st { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
-  .skill-card .st b { display: block; }
-  .skill-card .st .ex { color: #1d6b3a; margin-top: 4px; }
-  .skill-card .avoid { color: var(--down); font-size: 14px; }
+  .steps2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+  .st { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .st b { display: block; }
+  .st .ex { color: #1d6b3a; margin-top: 4px; }
+  .avoid { color: var(--down); font-size: 14px; }
   .rec { font-size: 13px; font-weight: 700; color: var(--ink); background: var(--or-soft); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 8px; width: fit-content; }
   .skill-box { margin-top: 10px; padding: 10px 12px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; }
   .skill-box .prog { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .skill-box .prog span { font-size: 13px; font-weight: 700; border: 2px solid var(--ink); border-radius: 8px; padding: 1px 8px; background: #fff; }
   .skill-box .prog span.on { background: var(--or); }
   .skill-box details { margin-top: 6px; font-size: 14px; }
+  .skill-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .skill-head select { font: inherit; font-size: 14px; font-weight: 700; padding: 4px 8px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
 
   /* ---------- 상단 메뉴 ---------- */
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -537,6 +539,18 @@
   <form method="dialog"><button class="btn primary">닫기</button></form>
 </dialog>
 
+<!-- 면담 시작 전: 이번에 연습할 스킬 고르기 -->
+<dialog class="rules" id="skill-dlg" aria-labelledby="skill-dlg-title">
+  <h3 id="skill-dlg-title">이번 면담에서 연습할 스킬을 고르세요</h3>
+  <p class="muted" id="skill-dlg-who"></p>
+  <div class="skill-picker" id="skill-dlg-picker" role="radiogroup" aria-label="연습할 스킬"></div>
+  <div id="skill-dlg-card" style="margin-top:10px"></div>
+  <div class="btnrow" style="margin-top:14px">
+    <button class="btn primary" id="skill-dlg-go">이 스킬로 면담 시작</button>
+    <button class="btn" id="skill-dlg-cancel">취소</button>
+  </div>
+</dialog>
+
 <!-- 코칭 도우미 챗봇 -->
 <button class="btn primary bot-open" id="bot-open">💬 코칭 도우미</button>
 <section class="bot" id="bot" hidden aria-label="코칭 도우미">
@@ -729,7 +743,7 @@ async function loadScenarios() {
     t.querySelector(".tag").after(lv);
     t.append(el("span", "rec", "추천 스킬: " + SKILLS[recSkill(sc)].name));
     b.append(head, el("p", null, `${sc.name} · ${sc.role}`), el("p", "muted", sc.situation), el("span", "go", "면담 시작 →"));
-    b.onclick = () => start(sc);
+    b.onclick = () => chooseSkillThen(sc);
     $("scenario-grid").append(b);
   }
 }
@@ -923,17 +937,61 @@ function renderSkillPicker() {
   if (sk) card.replaceChildren(el("h3", null, sk.name), skillDetails(sk));
 }
 
+// 스킬 고르기 버튼 묶음 (연습하기 화면과 시작 창이 함께 쓴다). rec는 '추천' 표시만 한다.
+function skillButtons(current, rec, onPick) {
+  const wrap = el("div", "skill-picker");
+  for (const [id, sk] of [["", { name: "자유 연습" }], ...Object.entries(SKILLS)]) {
+    const b = el("button", null, sk.name + (id && id === rec ? " · 추천" : ""));
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String((current || "") === id));
+    b.onclick = () => onPick(id || null);
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+// 면담 시작 전에 스킬을 고르게 한다. 기본값은 지난번에 고른 스킬, 없으면 이 상황의 추천 스킬.
+let pendingSc = null, pendingSkill = null;
+function chooseSkillThen(sc) {
+  pendingSc = sc;
+  pendingSkill = localStorage.getItem("oc.skill") === null ? recSkill(sc) : S.skill;  // 처음엔 추천 스킬
+  $("skill-dlg-who").textContent = `${sc.title} · ${sc.name}  —  이 상황 추천: ${SKILLS[recSkill(sc)].name}`;
+  renderSkillDlg();
+  $("skill-dlg").showModal();
+}
+function renderSkillDlg() {
+  const rec = recSkill(pendingSc);
+  $("skill-dlg-picker").replaceChildren(...skillButtons(pendingSkill, rec, (id) => { pendingSkill = id; renderSkillDlg(); }).childNodes);
+  const sk = SKILLS[pendingSkill];
+  $("skill-dlg-card").replaceChildren(sk ? skillDetails(sk) : el("p", "muted", "스킬을 정하지 않고 자유롭게 연습해요. 면담 중에도 언제든 스킬을 고를 수 있어요."));
+}
+$("skill-dlg-go").onclick = () => {
+  S.skill = pendingSkill;
+  store.set("oc.skill", pendingSkill || "");
+  $("skill-dlg").close();
+  start(pendingSc);
+};
+$("skill-dlg-cancel").onclick = () => $("skill-dlg").close();
+
 function renderSkillBox() {
   const box = $("skill-box");
+  box.hidden = false;
+  const sel = el("select");
+  sel.setAttribute("aria-label", "연습 중인 스킬 바꾸기");
+  for (const [id, sk] of [["", { name: "자유 연습" }], ...Object.entries(SKILLS)])
+    sel.append(Object.assign(el("option", null, sk.name + (id === recSkill(S.sc) ? " (추천)" : "")), { value: id, selected: (S.skill || "") === id }));
+  sel.onchange = () => { S.skill = sel.value || null; store.set("oc.skill", sel.value); renderTips(); };
+  const head = el("div", "skill-head");
+  head.append(el("b", null, "오늘의 스킬"), sel);
   const prog = skillProgress();
-  box.hidden = !prog;
-  if (!prog) return;
+  if (!prog) { box.replaceChildren(head, el("p", "muted", "스킬을 고르면 단계별 진행표와 안내가 나와요.")); return; }
   const sk = SKILLS[S.skill];
   const row = el("div", "prog");
   for (const st of prog) row.append(el("span", st.done ? "on" : "", `${st.done ? "✓" : "□"} ${st.label}${st.n > 1 ? ` ×${st.n}` : ""}`));
   const det = el("details");
   det.append(el("summary", null, `${sk.name} 방법 다시 보기`), skillDetails(sk));
-  box.replaceChildren(el("b", null, `오늘의 스킬: ${sk.name}`), row, det);
+  box.replaceChildren(head, row, det);
 }
 
 function tip(tag, text, warn) { return { tag, text, warn }; }
@@ -1169,21 +1227,27 @@ function sparkline() {
   return wrap;
 }
 
-function renderReport(c) {
+function renderReport(c, saved = null) {
   const rep = $("report");
   rep.replaceChildren();
+  if (saved) {
+    const back = el("button", "btn noprint", "← 내 성장으로 돌아가기");
+    back.onclick = () => show("growth");
+    rep.append(back);
+  }
   const head = el("section", "card rhead");
   const p = el("div", "portrait");
   p.innerHTML = charSVG(lookOf(S.sc), baseMood(S.openness), PORTRAIT_VB);
   const t = el("div");
   const total = el("div", "total");
   total.append(el("b", null, String(c.total ?? "-")), el("span", null, "/ 100"),
-               el("span", "muted", " · ICF 역량 기반 5축 루브릭, 연습용 참고치"));
+               el("span", "muted", (saved ? ` · ${fmtDate(saved.at)} 연습 · ${saved.skill}` : "") + " · ICF 역량 기반 5축 루브릭, 연습용 참고치"));
   t.append(el("span", "tag", `${S.sc.type} 면담 · ${S.sc.title}`), el("h2", null, "코칭 리포트"), total, el("p", null, c.summary || ""));
   head.append(p, t);
   rep.append(head);
   S.lastReport = c;
-  const prev = saveSession(c);  // 이 브라우저에 저장하고, 같은 상황의 직전 기록을 받아 비교한다.
+  // 새 리포트는 이 브라우저에 저장하고 직전 기록과 비교한다. 지난 리포트를 다시 열 때는 저장하지 않는다.
+  const prev = saved ? prevOf(saved) : saveSession(c);
 
   if (prev) {
     const d = c.total - prev.total;
@@ -1376,7 +1440,7 @@ function renderReport(c) {
   rep.append(section("대화 복기", det));
 
   const again = el("button", "btn primary", "같은 상황 다시 연습");
-  again.onclick = () => start(S.sc);
+  again.onclick = () => chooseSkillThen(S.sc);
   const other = el("button", "btn", "다른 상황 고르기");
   other.onclick = () => show("pick");
   const row = el("div", "btnrow"); row.append(again, other);
@@ -1429,6 +1493,28 @@ renderVoiceBtn();
 // ---------- 리포트 저장·메일 ----------
 const sessionKey = (sc) => (sc.custom ? `${sc.memberId}:${sc.topic}` : sc.id);
 
+// 브라우저 저장 공간(보통 5MB)이 차면, 최근 20개를 빼고 리포트 본문과 대화를 비운 뒤 다시 저장한다(점수는 남는다).
+function saveSessions(all) {
+  try { store.set("oc.sessions", all); }
+  catch {
+    all.slice(0, -20).forEach((x) => { delete x.report; delete x.history; delete x.sc; });
+    store.set("oc.sessions", all);
+  }
+}
+
+const prevOf = (s) => store.get("oc.sessions", []).filter((x) => x.key === s.key && x.at < s.at).pop() || null;
+
+// 내 성장에서 지난 리포트를 다시 연다. 그때의 캐릭터·대화·스킬을 되살려 리포트를 그대로 그린다.
+function viewSaved(s) {
+  S.sc = s.sc;
+  S.history = s.history;
+  S.openness = s.end;
+  S.met = s.met || [];
+  S.skill = s.skillId || null;
+  show("report");
+  renderReport(s.report, s);
+}
+
 function saveSession(c) {
   const all = store.get("oc.sessions", []);
   const key = sessionKey(S.sc);
@@ -1438,9 +1524,11 @@ function saveSession(c) {
     axes: Object.fromEntries((c.axes || []).filter((a) => !a.na).map((a) => [a.name, a.score])),
     flags: (c.red_flags || []).length, end: S.openness, keys: `${S.met.length}/${S.sc.keys}`,
     summary: c.summary || "", reflection: c.reflection || null, skill: SKILLS[S.skill]?.name || "자유 연습",
+    // 내 성장에서 리포트를 그대로 다시 열 수 있게 리포트 전체와 대화, 캐릭터, 스킬을 함께 남긴다.
+    report: c, sc: S.sc, history: S.history, met: S.met, skillId: S.skill,
   };
   all.push(s);
-  store.set("oc.sessions", all.slice(-200));
+  saveSessions(all.slice(-100));
   if (S.sc.custom) {
     const team = store.get("oc.team", []);
     const m = team.find((x) => x.id === S.sc.memberId);
@@ -1528,13 +1616,21 @@ function renderGrowth() {
     const names = Object.keys(last.axes);
     const table = el("table", "hist");
     const hr = el("tr");
-    for (const n of ["날짜", "스킬", "총점", ...names, "열쇠", "재연습"]) hr.append(el("th", null, n));
+    for (const n of ["날짜", "스킬", "총점", ...names, "열쇠", "재연습", "리포트"]) hr.append(el("th", null, n));
     table.append(hr);
     for (const s of list) {
       const tr = el("tr");
       tr.append(el("td", null, fmtDate(s.at)), el("td", null, s.skill || "자유 연습"), el("td", null, String(s.total)));
       for (const n of names) tr.append(el("td", null, s.axes[n] == null ? "-" : String(s.axes[n])));
       tr.append(el("td", null, s.keys), el("td", null, s.flags ? `${s.flags}건` : "-"));
+      const cell = el("td");
+      if (s.report && s.history && s.sc) {
+        const view = el("button", "btn", "보기");
+        view.style.padding = "2px 10px";
+        view.onclick = () => viewSaved(s);
+        cell.append(view);
+      } else cell.append(el("span", "muted", "-"));  // 이 기능 전에 저장된 기록은 점수만 있다.
+      tr.append(cell);
       table.append(tr);
     }
     body.append(section(`${last.title} · ${last.name}`, h, ...(list.length > 1 ? [growthChart(list)] : []), table));
@@ -1597,7 +1693,7 @@ function renderTeam() {
     const syncAgain = () => { again.hidden = !m.scenarios[sel.value]; };
     sel.onchange = syncAgain;
     syncAgain();
-    again.onclick = () => start(m.scenarios[sel.value]);
+    again.onclick = () => chooseSkillThen(m.scenarios[sel.value]);
     make.onclick = async () => {
       make.disabled = true;
       make.textContent = "캐릭터 만드는 중… (10초 안팎)";
@@ -1608,7 +1704,7 @@ function renderTeam() {
         const team2 = store.get("oc.team", []);
         const mm = team2.find((x) => x.id === m.id);
         if (mm) { mm.scenarios[sel.value] = sc; store.set("oc.team", team2); }
-        start(sc);
+        chooseSkillThen(sc);
       } catch (err) {
         msg.textContent = err.message;
       } finally {
