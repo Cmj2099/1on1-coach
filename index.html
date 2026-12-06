@@ -98,6 +98,7 @@
 
   .composer { display: flex; gap: 10px; margin-top: 18px; }
   .composer textarea { flex: 1; resize: none; font: inherit; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 14px; min-height: 56px; }
+  .btn.rec { background: var(--down); color: #fff; animation: blink 1.2s infinite; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
   .below { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin-top: 26px; }
   @media (max-width: 760px) { .below { grid-template-columns: 1fr; } .line { font-size: 16px; } }
@@ -448,6 +449,7 @@
 
     <form class="composer" id="composer">
       <textarea id="input" rows="2" placeholder="팀장으로서 말해 보세요 (Enter 전송, Shift+Enter 줄바꿈)" aria-label="리더 발언"></textarea>
+      <button class="btn" id="btn-mic" type="button" title="마이크로 말하면 글자로 바뀌어요. 다 말한 뒤 '말하기 끝'을 누르세요.">🎤 말로 하기</button>
       <button class="btn primary" id="btn-send">말하기</button>
     </form>
     <div class="tools">
@@ -1124,10 +1126,51 @@ function showMine(text) {
   m.replaceChildren(el("b", null, "나 "), document.createTextNode(text));
 }
 
+// ---------- 리더 음성 입력 (브라우저 내장 음성 인식, 추가 비용 없음) ----------
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recStart = 0;
+S.micSecs = 0;  // 이번 발언을 말로 한 시간(초). 말 속도 분석에 쓴다.
+
+function startMic() {
+  if (!Recognition) { say("이 브라우저는 음성 인식을 지원하지 않아요. Chrome, Edge, Safari에서 써 주세요.", "error"); return; }
+  stopVoice();  // 팀원 목소리와 겹치지 않게
+  const base = $("input").value.trim();
+  rec = new Recognition();
+  Object.assign(rec, { lang: "ko-KR", interimResults: true, continuous: true });
+  rec.onresult = (e) => {
+    const heard = [...e.results].map((r) => r[0].transcript).join("");
+    $("input").value = (base ? base + " " : "") + heard.trim();
+  };
+  rec.onerror = (e) => {
+    stopMic();
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") say("마이크 사용이 막혀 있어요. 주소창의 마이크 권한을 허용해 주세요.", "error");
+  };
+  rec.onend = () => { if (rec) stopMic(); };
+  recStart = Date.now();
+  rec.start();
+  $("btn-mic").textContent = "⏹ 말하기 끝";
+  $("btn-mic").classList.add("rec");
+}
+
+function stopMic() {
+  if (!rec) return;
+  const r = rec;
+  rec = null;
+  r.onend = null;
+  try { r.stop(); } catch { /* 이미 멈춤 */ }
+  S.micSecs += (Date.now() - recStart) / 1000;
+  $("btn-mic").textContent = "🎤 말로 하기";
+  $("btn-mic").classList.remove("rec");
+  $("input").focus();
+}
+$("btn-mic").onclick = () => (rec ? stopMic() : startMic());
+
 async function send() {
+  stopMic();
   const text = $("input").value.trim();
   if (!text || S.busy) return;
-  S.history.push({ role: "leader", text });
+  S.history.push({ role: "leader", text, secs: Math.round(S.micSecs) });
+  S.micSecs = 0;
   $("input").value = "";
   setBusy(true);
   clearTimeout(moodTimer);
@@ -1145,8 +1188,9 @@ async function send() {
     renderKeys();
     renderTips();
     react(r.delta, (r.new_met || []).length > 0);
+    // 목소리를 먼저 틀고, 재생이 시작되는 순간 대사 글자를 띄운다(목소리를 끄면 바로 띄운다. 6초 넘게 걸리면 기다리지 않는다).
+    await Promise.race([speak(r.reply), new Promise((res) => setTimeout(res, 6000))]);
     say(r.reply);
-    speak(r.reply);
   } catch (e) {
     S.history.pop();  // 실패한 발언은 기록에서 빼고 입력창에 되돌려 다시 보낼 수 있게 한다.
     $("input").value = text;
@@ -1386,6 +1430,28 @@ function renderReport(c, saved = null) {
       el("h4", null, "도움이 된 행동"), chips(c.habits.good, "good"), el("h4", null, "마음을 닫게 한 행동"), chips(c.habits.bad, "bad")));
   }
 
+  if (c.speech?.length || c.tone?.style) {
+    const grid = el("div", "metrics");
+    for (const m of c.speech || []) {
+      const d = el("div", "metric");
+      d.append(el("small", null, m.label), el("b", null, m.value), el("small", null, m.note));
+      grid.append(d);
+    }
+    const parts = [grid];
+    const t = c.tone || {};
+    if (t.style) parts.push(el("p", null, "어투: " + t.style));
+    if (t.habit) parts.push(el("p", null, "말버릇: " + t.habit));
+    if (t.suggest) {
+      const alt = el("div", "alt");
+      alt.append(el("b", null, "바꿔 보기 "), document.createTextNode(t.suggest));
+      parts.push(alt);
+    }
+    parts.push(el("p", "src", "숫자는 내 발언 글자를 규칙으로 센 값이고(말 속도는 🎤로 말한 발언만), 어투 평가는 코치 AI가 썼어요."));
+    const sec = section("내 말 습관·어투", ...parts);
+    sec.classList.add("axis");
+    rep.append(sec);
+  }
+
   if (c.metrics?.length) {
     const grid = el("div", "metrics");
     for (const m of c.metrics) {
@@ -1464,14 +1530,25 @@ async function speak(text) {
   if (!S.voiceOn || !text || !S.sc) return;
   const my = speakId;
   const [voice, tone] = VOICE[S.sc.id] || [S.sc.voice || "alloy", S.sc.tone || ""];
-  try {
-    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice, tone }) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요.");
-    const url = URL.createObjectURL(await r.blob());
-    if (my !== speakId) return URL.revokeObjectURL(url);  // 그 사이 다른 대사가 시작됐다.
+  // 첫 문장과 나머지를 동시에 만들어, 짧은 첫 문장이 오자마자 재생하고 나머지를 이어 붙인다(기다리는 시간 단축).
+  const cut = text.search(/[.?!…](\s|$)/);
+  const parts = cut > 0 && cut < text.length - 2 ? [text.slice(0, cut + 1), text.slice(cut + 1).trim()] : [text];
+  const fetchAudio = (t) => fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t, voice, tone }) })
+    .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요."); return URL.createObjectURL(await r.blob()); });
+  const jobs = parts.map(fetchAudio);
+  const play = (url) => new Promise((res) => {
     audio = new Audio(url);
-    audio.onended = () => URL.revokeObjectURL(url);
-    await audio.play();
+    audio.onended = () => { URL.revokeObjectURL(url); res(); };
+    audio.play().catch(res);
+  });
+  try {
+    const first = await jobs[0];
+    if (my !== speakId) return URL.revokeObjectURL(first);  // 그 사이 다른 대사가 시작됐다.
+    const done = play(first);                           // 재생이 시작되면 바로 돌아가 글자를 띄운다.
+    done.then(async () => {
+      if (jobs[1] && my === speakId) { const rest = await jobs[1].catch(() => null); if (rest && my === speakId) play(rest); }
+    });
+    await new Promise((r) => setTimeout(r, 50));
   } catch (e) {
     console.warn("목소리 재생 실패:", e.message);  // 목소리는 부가 기능이라 대화는 계속한다.
   }

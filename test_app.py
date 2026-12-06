@@ -168,4 +168,15 @@ for bad in (lambda: app.assistant({"messages": []}), lambda: app.generate({"prof
     except ValueError:
         pass
 
+# 18) 말 습관 분석: 군말·얼버무림·지시형·질문형·말 속도를 규칙으로 센다.
+hs = app.speech_habits(app.clean_history([
+    {"role": "member", "text": "o"},
+    {"role": "leader", "text": "음 그냥 좀 늦지 마세요. 어떻게 생각하세요?", "secs": 6},
+    {"role": "member", "text": "네"},
+    {"role": "leader", "text": "다음 주까지 해야 해요."}]))
+v = {m["label"]: m["value"] for m in hs}
+assert v["군말"] == "음 1회" and v["얼버무림"] == "좀 1회, 그냥 1회", v
+assert v["질문으로 끝난 문장"] == "1/3" and v["지시·당위형 문장"] == "2개", v
+assert v["말 속도"].startswith("분당 "), v   # 말로 한 발언만으로 계산
+
 print("ok")

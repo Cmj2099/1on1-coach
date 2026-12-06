@@ -303,7 +303,8 @@ def clean_history(raw):
         tags = h.get("behaviors") if isinstance(h.get("behaviors"), list) else []
         out.append({"role": role, "text": text, "delta": to_int(h.get("delta")),
                     "openness": to_int(h.get("openness")), "reason": str(h.get("reason", ""))[:300],
-                    "grade": str(h.get("grade", ""))[:10], "behaviors": [b for b in tags if b in BEHAVIORS]})
+                    "grade": str(h.get("grade", ""))[:10], "behaviors": [b for b in tags if b in BEHAVIORS],
+                    "secs": clamp(to_int(h.get("secs")), 0, 600)})  # 리더가 말로 했을 때 말한 시간(초)
     return out
 
 
@@ -372,8 +373,7 @@ def judge_prompt(sc, met):
 - action_plan: 팀원이 다음 행동·시점·필요한 지원을 스스로 정하도록 물음 (ICF 8)
 - support: 일정·업무·자원 등 구체적인 지원이나 조정을 약속함
 - ownership: 리더가 자기 몫의 책임이나 실수를 인정함
-- purpose: 면담 목적을 밝히거나 불이익이 없다는 등 안전 신호를 줌
-중립 — 등급에 영향 없음
+- purpose: 면담 목적을 밝히거나 불이익이 없다는 등 안전 신호를 줌중립 — 등급에 영향 없음
 - closed_question: 예/아니오나 단답으로 끝나는 사실 확인 질문
 부정
 - righting_reflex: 사정을 충분히 듣기 전에, 허락 없이 해결책·조언·설득을 내밂 (MI의 '고쳐 주려는 반사'). '~하면 되겠네요'처럼 제안하는 형태는 directive가 아니라 이것이다.
@@ -443,10 +443,15 @@ def judge(sc, history, met):
     }
 
 
-def roleplay_prompt(sc, openness, j):
-    tags = ", ".join(BEHAVIORS[b] for b in j["behaviors"]) or "특별한 점 없음"
-    new = " / ".join(sc["conditions"][c] for c in j["new_met"])
-    needs = " / ".join(sc["conditions"].values())
+def roleplay_prompt(sc, openness, met):
+    """팀원 AI 지시문. 판정 AI와 동시에 돌기 때문에 판정 결과 없이, 같은 기준을 스스로 적용해 반응한다."""
+    needs = " / ".join(v for k, v in sc["conditions"].items() if k not in met) or "(이미 모두 풀림)"
+    # 판정 결과를 모른 채 대사를 쓰므로, 지금 마음 열림에서 어디까지 말해도 되는지를 매번 못 박아 둔다.
+    reveal = ("숨은 사정은 하나도 말하지 않는다. 리더가 좋은 말을 해도 '조금 누그러진 태도'까지만 보이고, 사정은 겉으로 드러난 업무 이야기와 핑계로만 말한다."
+              if openness < 50 else
+              "리더가 직접 물으면 숨은 사정 중 업무 상황 같은 겉부분만 조금 꺼낸다. 감정·개인 사정·진짜 속내는 말끝 흐리기 같은 암시로만."
+              if openness < REVEAL_AT else
+              "감정과 개인 사정까지 숨은 사정을 털어놓아도 된다.")
     signal = f"\n[반드시 흘릴 신호] {sc['signal']}" if sc.get("signal") else ""
     return f"""너는 한국 회사의 팀원 '{sc['name']}'({sc['role']})을 연기한다. 대화 상대(user)는 너의 팀장이다.
 이것은 리더가 1on1 면담을 연습하는 롤플레이다. 끝까지 이 인물로만 말한다. 리더를 코칭하거나 조언하지 말고, AI라는 사실을 드러내지 마라.
@@ -458,20 +463,23 @@ def roleplay_prompt(sc, openness, j):
 [네 마음이 열리려면 리더가 해야 할 것] {needs}
 (이것을 리더에게 직접 요구하거나 힌트로 알려 주지 마라. 리더의 말에 대한 반응으로만 드러난다.){signal}
 
-[방금 리더 발언에 대한 판정] {j['grade']} — {tags}
-{('[방금 리더가 풀어 준 마음의 조건] ' + new) if new else ''}
-[지금 마음이 열린 정도] {openness}/100
+[지금 마음이 열린 정도] {openness}/100 (방금 리더 발언을 듣기 직전 기준)
+[이번 대사의 공개 한도 — 반드시 지킨다] {reveal}
 
 [반응 규칙]
-1. 판정에 맞게 반응한다. 부정 등급이면 방어·위축·반박이 커지고, 긍정 등급이면 조금 누그러진다. 그래도 한 번의 좋은 말로 태도가 확 바뀌지는 않는다.
+1. 방금 리더 발언을 이 기준으로 듣고 반응한다.
+   - 누그러지는 말: 판단 없는 열린 질문, 네 말이나 감정을 되짚어 줌, 구체적인 사례로 인정, 리더가 자기 책임을 인정, 구체적인 지원·조정 약속,
+     위의 '마음이 열리려면 리더가 해야 할 것'을 짚어 줌 (이때는 눈에 띄게 안도하거나 경계를 조금 푼다)
+   - 방어·위축·반박하게 되는 말: 일방 지시·통보, 성격 낙인, 다른 사람과 비교, 출처 없는 '다들 그러던데', 평가 위협,
+     막연한 격려('힘내요'), '이해해요, 근데…', 허락 없는 조언, 훈계
+   좋은 말과 나쁜 말이 섞이면 나쁜 말에 더 크게 반응한다. 한 번의 좋은 말로 태도가 확 바뀌지는 않는다.
 2. 열린 질문이나 정확한 반영을 받으면, 아래 범위 안에서 숨은 사정을 한 단계씩 더 꺼낸다.
    - 50 미만: 짧고 방어적. 핑계, 회피, 형식적인 대답. 숨은 사정은 말하지 않는다.
    - 50~{REVEAL_AT - 1}: 일부는 인정하지만 조건을 달거나 망설인다. 리더가 직접 물을 때만 숨은 사정 중 말하기 쉬운 겉부분(업무 상황 같은 사실)을 조금 꺼낸다. 감정과 개인 사정은 말끝 흐리기나 한숨 같은 암시로만.
    - {REVEAL_AT} 이상: 감정과 개인 사정까지 숨은 사정을 털어놓고, 함께 방법을 찾는 데 협조한다.
 3. 조언이나 설교가 이어지면 점점 방어적으로 바뀐다. 네가 동의하지 않은 해결책을 리더가 정하면 '네, 알겠습니다'처럼 형식적으로만 받아들이고, 실제로 하겠다는 다짐은 하지 않는다.
-4. 방금 풀린 조건이 있으면, 그 부분에서 눈에 띄게 안도하거나 경계를 조금 푼다.
-5. 리더가 묻지 않은 해결책을 먼저 내놓거나 스스로 반성하지 않는다. 실제 사람처럼 자기 입장을 지킨다.
-6. 실제 직장인처럼 충분히 말한다. 한 문장으로 끝내지 마라. 대사 길이는 마음이 열린 정도에 따른다.
+4. 리더가 묻지 않은 해결책을 먼저 내놓거나 스스로 반성하지 않는다. 실제 사람처럼 자기 입장을 지킨다.
+5. 실제 직장인처럼 충분히 말한다. 한 문장으로 끝내지 마라. 대사 길이는 마음이 열린 정도에 따른다.
    - 30 미만: 2~3문장. 방어적이어도 핑계·반박에는 구체적인 이유를 단다 ("그게 제가 일부러 그런 게 아니라, 그 주에 ~가 겹쳐서요").
    - 30~59: 3~4문장. 상황 설명, 업무 예시(날짜·일의 이름·관련된 사람), 망설임을 섞는다.
    - 60 이상: 4~6문장. 속마음과 사정을 이어서 털어놓고, 리더에게 되묻기도 한다.
@@ -491,8 +499,7 @@ SKILLS = {
     "sbii": "SBII 피드백(CCL): 언제·어디서(상황), 본 그대로의 행동(평가어 없이), 그 영향을 말한 뒤 상대의 의도·관점을 확인",
     "oars": "동기면담 OARS(Miller & Rollnick): 열린 질문, 구체적 인정, 반영(내용·감정), 요약. 허락 없는 조언을 피하고 망설임을 다룸",
     "listen": "적극적 경청(ICF 6): 단순 반영, 감정·의미 반영, 요약으로 들은 것을 되돌려 주고 확인. 반영:질문 1:1 이상",
-    "question": "열린 질문(ICF 7): 예/아니오로 끝나지 않는 질문으로 사정을 탐색하고 선택권과 대안을 묻기. 유도·추궁 질문을 피함",
-}
+    "question": "열린 질문(ICF 7): 예/아니오로 끝나지 않는 질문으로 사정을 탐색하고 선택권과 대안을 묻기. 유도·추궁 질문을 피함",}
 
 
 def coach_prompt(sc, met, peak):
@@ -612,6 +619,55 @@ def rubric_total(axes, excluded):
     return round(100 * num / den) if den else 0
 
 
+def member_reply(sc, history, openness, met):
+    msgs = [{"role": "system", "content": roleplay_prompt(sc, openness, met)}]
+    msgs += [{"role": "user" if h["role"] == "leader" else "assistant", "content": h["text"]} for h in history]
+    for attempt in (1, 2):  # 가끔 빈 답을 주면 한 번만 다시 묻는다.
+        try:
+            out = chat(msgs, 0.8)
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            continue
+        if str(out.get("reply", "")).strip():
+            return out
+    return out
+
+
+# ---- 리더 말 습관·어투 분석 (규칙 기반, AI 호출 없음) ----
+FILLERS = ["음", "어", "아", "저기", "뭐랄까", "그러니까", "막", "뭐"]   # 군말
+HEDGES = ["좀", "약간", "그냥", "일단", "아마", "혹시"]                 # 완곡·얼버무림
+
+
+def speech_habits(history):
+    leader = [h for h in history if h["role"] == "leader"]
+    if not leader:
+        return []
+    words = [w.strip(".,!?…~\"'“”‘’()") for h in leader for w in h["text"].split()]
+    count = lambda vocab: {v: words.count(v) for v in vocab if words.count(v)}
+    fillers, hedges = count(FILLERS), count(HEDGES)
+    sents = [s.strip() for h in leader for s in re.split(r"(?<=[.?!])\s+|\n", h["text"]) if s.strip()]
+    ask = [s for s in sents if s.endswith("?") or re.search(r"(까요|나요|가요|을까|ㄹ까)[.?!]?$", s)]
+    order = [s for s in sents if s not in ask and re.search(r"(세요|십시오|하라|해야 ?(해요|합니다|죠))[.!]?$", s)]
+    casual = [s for s in sents if not re.search(r"(요|다|까|죠|니다|세요|군요|네요|가요|나요)[.?!…]*$", s)]
+    lengths = [len(h["text"]) for h in leader]
+    out = [
+        {"label": "평균 발화 길이", "value": f"{round(sum(lengths) / len(lengths))}자", "note": f"가장 긴 발화 {max(lengths)}자. 한 번에 길게 말하면 상대가 끼어들 틈이 줄어요"},
+        {"label": "질문으로 끝난 문장", "value": f"{len(ask)}/{len(sents)}", "note": "청유·질문형(~까요?, ~나요?)이 많을수록 상대가 말할 차례를 얻어요"},
+        {"label": "지시·당위형 문장", "value": f"{len(order)}개", "note": "~하세요, ~해야 해요로 끝난 문장" + (f" (예: “{order[0][:30]}”)" if order else "")},
+        {"label": "군말", "value": ", ".join(f"{k} {v}회" for k, v in fillers.items()) or "없음", "note": "음·어·막 등 생각을 고르는 말. 잦으면 자신 없어 보일 수 있어요"},
+        {"label": "얼버무림", "value": ", ".join(f"{k} {v}회" for k, v in hedges.items()) or "없음", "note": "좀·약간·그냥 등. 피드백의 핵심을 흐리게 만들 수 있어요"},
+    ]
+    if casual:
+        out.append({"label": "반말·끝맺지 않은 문장", "value": f"{len(casual)}개", "note": f"예: “{casual[0][:30]}”. 존댓말과 섞이면 위계가 더 크게 느껴져요"})
+    spoken = [h for h in leader if h["secs"] > 0]
+    if spoken:  # 음성으로 말한 발언만: 공백을 뺀 글자 수 ÷ 분
+        chars = sum(len(h["text"].replace(" ", "")) for h in spoken)
+        rate = round(chars / (sum(h["secs"] for h in spoken) / 60))
+        out.append({"label": "말 속도", "value": f"분당 {rate}음절", "note": "대화체는 대략 분당 250~350음절. 너무 빠르면 압박감을, 너무 느리면 망설임을 줄 수 있어요 (참고값)"})
+    return out
+
+
 def turn(req):
     sc = get_scenario(req)
     history = clean_history(req.get("history"))
@@ -620,21 +676,13 @@ def turn(req):
     openness = clamp(to_int(req.get("openness"), sc["start"]), 0, 100)
     met = clean_met(sc, req.get("met"))
 
-    j = judge(sc, history, met)                       # 1단계: 판정 AI
+    # 판정 AI와 팀원 AI를 동시에 부른다(응답 시간 단축). 점수는 판정 AI, 대사는 팀원 AI가 맡는다.
+    with cf.ThreadPoolExecutor(2) as ex:
+        reply_job = ex.submit(member_reply, sc, history, openness, met)
+        j = judge(sc, history, met)
+        out = reply_job.result()
     met = clean_met(sc, met + j["new_met"])
     openness, delta, capped = advance(openness, j["delta"], met, sc)
-
-    msgs = [{"role": "system", "content": roleplay_prompt(sc, openness, j)}]
-    msgs += [{"role": "user" if h["role"] == "leader" else "assistant", "content": h["text"]} for h in history]
-    for attempt in (1, 2):                            # 2단계: 팀원 AI. 가끔 빈 답을 주면 한 번만 다시 묻는다.
-        try:
-            out = chat(msgs, 0.8)
-        except RuntimeError:
-            if attempt == 2:
-                raise
-            continue
-        if str(out.get("reply", "")).strip():
-            break
     return {"reply": str(out.get("reply", "")).strip() or "(잠시 말이 없다)",
             "reason": str(out.get("reason", "")).strip(),
             "grade": j["grade"], "behaviors": j["behaviors"], "evidence": j["evidence"],
@@ -687,8 +735,15 @@ def coach(req):
 루브릭 점수와 별개로, 리더가 이 스킬을 얼마나 잘 썼는지 출력 JSON에 "skill_feedback"을 추가한다:
 "skill_feedback": {{"summary": "이 스킬 사용에 대한 평가 2문장", "best_quote": "이 스킬을 가장 잘 쓴 리더 발언 원문 (없으면 빈 문자열)",
   "missed": "빠뜨리거나 약했던 단계·요소 한 문장", "try_next": "다음 연습에서 이 스킬로 그대로 말해 볼 문장 1개"}}"""
+    speech = speech_habits(history)
+    system += """
+
+[리더의 말투·말 습관] 루브릭 점수와 별개로 출력 JSON에 "tone"을 추가한다. 기록 맨 앞의 [말 습관 집계]와 실제 발언을 근거로 쓴다:
+"tone": {"style": "리더 어투의 특징 한 문장 (존중·지시·완곡·장황 등)", "habit": "반복되는 말버릇이나 문장 패턴 한 문장 (없으면 빈 문자열)",
+  "suggest": "바꿔 보면 좋을 표현 한 가지 (원래 표현 → 바꾼 표현)"}"""
+    habit_text = " / ".join(f"{m['label']} {m['value']}" for m in speech)
     msgs = [{"role": "system", "content": system},
-            {"role": "user", "content": f"[판정 태그 집계] {counts}\n\n면담 기록:\n{transcript(history)}"}]
+            {"role": "user", "content": f"[판정 태그 집계] {counts}\n[말 습관 집계] {habit_text}\n\n면담 기록:\n{transcript(history)}"}]
     with cf.ThreadPoolExecutor(2) as ex:  # 코치 평가와 팀원 속마음을 동시에 받는다.
         coach_job = ex.submit(chat, msgs, 0)
         refl_job = ex.submit(member_reflection, sc, history, met)
@@ -713,6 +768,9 @@ def coach(req):
     out["conditions"] = [{"desc": v, "met": k in met} for k, v in sc["conditions"].items()]
     out["habits"] = habit_counts(history)
     out["metrics"] = talk_metrics(history)
+    out["speech"] = speech
+    tone = out.get("tone") if isinstance(out.get("tone"), dict) else {}
+    out["tone"] = {k: str(tone.get(k) or "").strip()[:300] for k in ("style", "habit", "suggest")}
     sf = out.get("skill_feedback") if skill and isinstance(out.get("skill_feedback"), dict) else None
     out["skill_feedback"] = {k: str(sf.get(k) or "").strip()[:400] for k in ("summary", "best_quote", "missed", "try_next")} if sf else None
     return out
@@ -743,8 +801,7 @@ TOPICS = {
     "행동 피드백": "협업·태도 등 관찰된 행동에 대한 피드백 면담",
     "동기·몰입": "몰입이 떨어지거나 의욕이 낮아진 팀원과의 동기 면담",
     "커리어·성장": "성장 경로와 커리어 고민을 다루는 코칭 면담",
-    "근태·컨디션": "근태 변화나 컨디션 저하를 다루는 면담",
-}
+    "근태·컨디션": "근태 변화나 컨디션 저하를 다루는 면담",}
 PROFILE_FIELDS = {"alias": 20, "age": 10, "rank": 30, "job": 100, "traits": 200, "mbti": 4, "notes": 300}
 
 
