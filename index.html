@@ -99,6 +99,9 @@
   .composer { display: flex; gap: 10px; margin-top: 18px; }
   .composer textarea { flex: 1; resize: none; font: inherit; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 14px; min-height: 56px; }
   .btn.rec { background: var(--down); color: #fff; animation: blink 1.2s infinite; }
+  .timer { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; border: 2px solid var(--ink); border-radius: 99px; padding: 2px 12px; background: #fff; }
+  .timer.low { background: var(--or-soft); }
+  .timer.over { background: var(--down); color: #fff; }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
   .below { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin-top: 26px; }
   @media (max-width: 760px) { .below { grid-template-columns: 1fr; } .line { font-size: 16px; } }
@@ -313,6 +316,11 @@
 
     <h2 class="sec" id="scenarios">② 연습할 면담 상황 고르기</h2>
     <div class="grid" id="scenario-grid"></div>
+
+    <h2 class="sec" id="industry">③ 업태별 추천 시나리오</h2>
+    <p class="muted" style="margin-top:-8px">우리 회사 업태를 고르면 그 현장에서 자주 생기는 면담 상황을 추천해요. 처음 누르면 AI가 캐릭터를 만들고(10초 안팎), 다음부터는 같은 캐릭터로 다시 연습해요.</p>
+    <div class="skill-picker" id="industry-picker" role="radiogroup" aria-label="업태"></div>
+    <div class="grid" id="industry-grid" style="margin-top:14px"></div>
     <p class="note">
       <b>이 앱의 팀원과 코치는 AI입니다.</b> 점수는 연습(개발)용 참고치로, 사람 평가자와의 일치도 검증 전이라 인사평가에 쓰지 마세요.<br>
       실제 팀원의 이름이나 개인정보는 입력하지 마세요. 입력한 대화는 OpenAI API로 전송되며, 이 앱은 대화를 저장하지 않습니다.<br>
@@ -325,6 +333,7 @@
     <div class="talkhead">
       <span class="tag" id="t-type"></span>
       <h2 id="t-title"></h2>
+      <span class="timer" id="timer" hidden aria-live="off"></span>
     </div>
     <div class="stage">
       <div class="scene">
@@ -547,6 +556,11 @@
   <p class="muted" id="skill-dlg-who"></p>
   <div class="skill-picker" id="skill-dlg-picker" role="radiogroup" aria-label="연습할 스킬"></div>
   <div id="skill-dlg-card" style="margin-top:10px"></div>
+  <p style="margin-top:12px"><label><b>면담 시간</b>
+    <select id="skill-dlg-time" style="font:inherit;padding:4px 8px;border:2px solid var(--ink);border-radius:10px;margin-left:6px">
+      <option value="0">제한 없음</option><option value="10">10분</option><option value="15">15분</option>
+      <option value="30">30분</option><option value="60">1시간</option>
+    </select></label> <span class="muted">실제 1on1은 보통 15~30분이에요. 시간 안에 실행 합의까지 가는 연습을 해 보세요.</span></p>
   <div class="btnrow" style="margin-top:14px">
     <button class="btn primary" id="skill-dlg-go">이 스킬로 면담 시작</button>
     <button class="btn" id="skill-dlg-cancel">취소</button>
@@ -611,7 +625,7 @@ function show(id) {
   document.querySelector(`.nav button[data-go="${tab}"]`)?.setAttribute("aria-current", "page");
   if (id === "team") renderTeam();
   if (id === "growth") renderGrowth();
-  if (id !== "talk") stopVoice();
+  if (id !== "talk") { stopVoice(); stopTimer(); }
   window.scrollTo(0, 0);
 }
 const sign = (d) => (d > 0 ? "+" : "") + d;
@@ -894,10 +908,150 @@ const SKILLS = {
     avoid: "‘왜 그랬어요?’ 같은 추궁, ‘~하면 되잖아요?’ 같은 유도 질문은 감점이에요.",
   },
 };
+// 4번: 문서의 추가 기법 (진행표는 판정 AI 태그 scaling·review·feedforward를 쓴다)
+Object.assign(SKILLS, {
+  oskar: {
+    name: "OSKAR 해결중심", src: "Jackson & McKergow, The Solutions Focus",
+    what: "문제의 원인을 파고들기보다, 바라는 결과와 이미 잘하고 있는 점에서 출발해 작은 다음 걸음을 찾는 코칭이에요.",
+    when: "자신감이 떨어졌거나, 강점을 바탕으로 조금씩 나아지게 하고 싶을 때",
+    steps: [
+      { label: "O 결과", tags: ["agreement"], how: "이 면담에서, 그리고 앞으로 바라는 모습을 함께 그려요.", ex: "“일이 잘 풀린다면 한 달 뒤 어떤 모습이면 좋겠어요?”" },
+      { label: "S 척도", tags: ["scaling"], how: "0~10 중 지금 어디쯤인지, 한 칸 올리려면 뭐가 필요한지 물어요.", ex: "“0이 최악, 10이 원하는 모습이라면 지금은 몇 점쯤이에요? 한 칸 올리려면요?”" },
+      { label: "K 노하우", tags: ["affirmation", "open_question"], how: "이미 잘된 경험과 가진 강점을 찾아요.", ex: "“그나마 잘 풀렸던 때는 언제였어요? 그때 뭘 했어요?”" },
+      { label: "A 인정·행동", tags: ["action_plan"], how: "강점을 인정하고, 아주 작은 다음 행동을 팀원이 정하게 해요.", ex: "“이번 주에 딱 하나 해 본다면 뭘 해 볼래요?”" },
+      { label: "R 점검", tags: ["review"], how: "언제 다시 이야기할지 정해요.", ex: "“다음 주 금요일에 어땠는지 10분만 이야기해요.”" },
+    ],
+    avoid: "원인 규명이 꼭 필요한 문제(사고, 규정 위반)를 강점 이야기로 덮지 마세요.",
+  },
+  clear: {
+    name: "CLEAR 합의형 코칭", src: "Peter Hawkins",
+    what: "면담 시작에 목적과 기대를 분명히 합의(계약)하고, 듣고 탐색한 뒤 실행과 점검까지 마무리하는 코칭 대화예요.",
+    when: "관계나 기대 합의가 중요한 면담, 평가·역할을 두고 오해가 있을 때",
+    steps: [
+      { label: "C 합의", tags: ["agreement"], how: "오늘 다룰 것과 끝났을 때의 모습을 함께 정해요.", ex: "“오늘은 평가 기준 이야기를 하려는데, 끝났을 때 뭐가 분명해지면 좋겠어요?”" },
+      { label: "L 경청", tags: ["reflection", "complex_reflection"], how: "들은 말과 감정을 되짚어요.", ex: "“기준을 미리 몰라서 억울했다는 거네요.”" },
+      { label: "E 탐색", tags: ["open_question"], how: "질문으로 상황과 관점을 넓혀요.", ex: "“어떤 기준이었다면 납득이 됐을까요?”" },
+      { label: "A 실행", tags: ["action_plan"], how: "팀원이 다음 행동을 정해요.", ex: "“다음 분기 목표는 언제 같이 정해 볼까요?”" },
+      { label: "R 점검", tags: ["review"], how: "다음 점검 시점과 방식을 정해요.", ex: "“한 달 뒤에 중간 점검해요.”" },
+    ],
+    avoid: "짧은 현장 면담에는 무거울 수 있어요. 합의 단계에서 리더가 주제를 통보하지 마세요.",
+  },
+  feedforward: {
+    name: "피드포워드", src: "Marshall Goldsmith",
+    what: "지난 잘못을 따지는 대신 ‘앞으로 어떻게 할지’ 아이디어를 주고받는 방법이에요. 방어를 줄이고 행동에 집중하게 해요.",
+    when: "과거 일을 두고 논쟁이 반복될 때, 방어적인 팀원과 이야기할 때",
+    steps: [
+      { label: "미래 질문", tags: ["feedforward"], how: "다음에 어떻게 하면 좋을지 물어요.", ex: "“다음 마감 때는 어떻게 하면 덜 몰릴까요?”" },
+      { label: "아이디어 2개+", tags: ["feedforward"], min: 2, how: "서로 아이디어를 두 가지 이상 주고받아요.", ex: "“제 아이디어도 하나 말해 봐도 될까요? 수요일에 중간 점검을 넣는 거예요.”" },
+      { label: "하나 고르기", tags: ["action_plan", "autonomy"], how: "팀원이 해 볼 것을 고르게 해요.", ex: "“그중에 뭐부터 해 보고 싶어요?”" },
+    ],
+    avoid: "사실 확인이 필요한 문제(사고, 규정 위반)를 미래 이야기로 피해 가면 안 돼요.",
+  },
+});
+
 // 상황별 추천 스킬 (상황 판별표 기준)
 const REC_SKILL = { "delegate-senior": "oars", "perf-drop": "sbii", "defensive-ace": "sbii", "crisis-signal": "listen",
                     "위임": "oars", "성과 피드백": "sbii", "행동 피드백": "sbii", "동기·몰입": "oars", "커리어·성장": "grow", "근태·컨디션": "listen" };
-const recSkill = (sc) => REC_SKILL[sc.id] || REC_SKILL[sc.topic] || REC_SKILL[sc.type] || "grow";
+Object.assign(REC_SKILL, { "평가 면담": "clear", "적응·자신감": "oskar", "고객·현장": "sbii" });
+const recSkill = (sc) => sc.recSkill || REC_SKILL[sc.id] || REC_SKILL[sc.topic] || REC_SKILL[sc.type] || "grow";
+
+// ---------- 3번: 업태별 추천 시나리오 (백화점·유통은 설계 문서의 S1~S6) ----------
+// 각 항목: 제목, 가상 팀원 정보(별칭·직급·나이·업무·성향·특이점), 면담 주제, 숨은 사정 힌트(note), 추천 스킬, 난도, 모습, 목소리
+const T = (title, alias, rank, age, job, traits, notes, topic, note, skill, level, look, voice) =>
+  ({ title, alias, rank, age, job, traits, notes, topic, note, skill, level, look, voice });
+const INDUSTRIES = {
+  "백화점·유통": [
+    T("담당 PC 매출이 부진한 바이어", "지훈", "바이어(대리)", "30대 중반", "여성의류 PC 바이어, 입점 브랜드·행사 관리", "성실하지만 행사에 의존하는 습관, 새 시도에 소극적", "3개월 연속 PC 매출 목표 미달", "성과 피드백", "행사 의존에 한계를 느끼지만 새 대안을 제안하는 게 부담스러움", "grow", "하", "glasses", "ash"),
+    T("고객 불만이 반복되는 영업관리자", "수진", "영업관리자(과장)", "30대 후반", "식품관 매장 운영, 협력사 직원 관리", "책임감이 강하고 혼자 해결하려 함", "최근 한 달 고객 불만(VOC) 4건 반복", "고객·현장", "업무 배분 문제를 말하지 못하고 있음", "sbii", "중", "long", "coral"),
+    T("적응이 불안한 신입", "하린", "사원(입사 4개월)", "20대 중반", "명품관 고객 응대·재고 관리", "꼼꼼하지만 스스로를 낮게 평가, 질문을 잘 못함", "최근 실수 후 위축됨", "적응·자신감", "작은 성공 경험이 있지만 스스로 저평가함", "oskar", "중", "bob", "shimmer"),
+    T("몰입이 낮아진 고연차", "상철", "선임(15년차)", "40대 후반", "생활관 매장 관리", "경험 많고 냉소적, 회의에서 침묵", "최근 의욕 저하, 신규 업무 회피", "동기·몰입", "성장 경로가 막혔다고 느낌", "oars", "상", "glasses", "onyx"),
+    T("평가 결과에 이의를 제기하는 팀원", "예린", "대리", "30대 초반", "VMD(매장 연출)", "논리적이고 공정성에 민감", "올해 평가 B에 공식 이의 제기", "평가 면담", "평가 기준을 미리 합의하지 않았다고 느낌", "clear", "상", "long", "sage"),
+    { preset: "crisis-signal", title: "면담 중 드러나는 괴롭힘·건강 위기 신호", level: "필수", skill: "listen" },
+  ],
+  "제조·생산": [
+    T("안전수칙 위반이 반복되는 반장", "동수", "반장", "40대 중반", "조립라인 반장, 작업자 8명 관리", "현장 경험이 많고 속도를 중시", "보호구 미착용 지적 3회", "행동 피드백", "생산 목표 압박 때문에 절차를 생략해 왔음", "sbii", "중", "spiky", "onyx"),
+    T("노하우 전수를 꺼리는 숙련공", "기철", "기장", "50대 초반", "설비 정비 숙련공", "말수가 적고 자부심이 강함", "후배 교육 담당을 계속 미룸", "위임", "노하우를 넘기면 자기 자리가 없어질까 불안함", "oars", "상", "glasses", "onyx"),
+    T("설비 운영이 서툰 신입", "민재", "사원(입사 3개월)", "20대 중반", "생산설비 오퍼레이터", "성실하지만 실수가 두려워 보고를 늦춤", "설비 정지 2회, 보고 지연", "적응·자신감", "질문하면 무능해 보일까 걱정함", "oskar", "중", "spiky", "ash"),
+    T("교대조 갈등을 키우는 팀원", "정훈", "주임", "30대 후반", "2교대 품질검사", "직설적이고 다른 조를 탓함", "인수인계 누락으로 조간 다툼", "행동 피드백", "상대 조가 자기 조에 일을 떠넘긴다고 느낌", "clear", "중", "spiky", "ash"),
+  ],
+  "IT·스타트업": [
+    T("코드 리뷰에 방어적인 시니어 개발자", "준호", "시니어 개발자", "30대 중반", "백엔드 개발, 결제 시스템 담당", "실력은 뛰어나지만 리뷰 지적에 날카롭게 반응", "리뷰 코멘트로 동료와 두 번 충돌", "행동 피드백", "최근 장애 책임을 혼자 졌다고 느낌", "sbii", "상", "spiky", "ash"),
+    T("번아웃 직전의 PM", "소연", "PM", "30대 초반", "신규 기능 출시 PM", "완벽주의, 일을 거절하지 못함", "3주째 야근, 회의 중 멍해짐", "근태·컨디션", "출시 일정을 혼자 떠안고 있음", "listen", "중", "long", "coral"),
+    T("이직을 고민하는 핵심 인재", "태윤", "디자이너", "20대 후반", "프로덕트 디자인 리드", "성장 욕구가 강하고 직설적", "최근 외부 면접을 봤다는 소문", "커리어·성장", "회사에서 더 배울 게 없다고 느낌", "grow", "중", "bob", "shimmer"),
+    T("일정 지연이 반복되는 주니어", "도현", "주니어 개발자", "20대 중반", "프론트엔드 개발", "착하지만 모르는 걸 숨김", "스프린트 마감 3회 연속 지연", "성과 피드백", "작업 범위를 잘못 이해한 채 혼자 끙끙댐", "feedforward", "하", "spiky", "ash"),
+  ],
+  "금융·사무": [
+    T("민원이 늘어난 창구 직원", "은지", "계장", "30대 초반", "지점 창구 상담", "친절하지만 실적 압박에 지쳐 있음", "최근 고객 민원 3건", "고객·현장", "상품 판매 목표 때문에 설명을 서두름", "sbii", "중", "long", "coral"),
+    T("규정 실수가 반복되는 팀원", "성민", "대리", "30대 중반", "여신 심사 서류 검토", "빠르지만 확인을 건너뜀", "서류 누락 지적 4회", "성과 피드백", "업무량이 몰려 체크리스트를 생략해 옴", "feedforward", "중", "glasses", "ash"),
+    T("승진 누락 후 의욕이 떨어진 팀원", "현우", "과장", "40대 초반", "기업금융 RM", "자존심이 강하고 말수가 줄었음", "올해 승진 심사 탈락", "동기·몰입", "평가가 불공정했다고 느낌", "oars", "상", "glasses", "onyx"),
+    T("디지털 전환을 거부하는 고연차", "영숙", "차장", "50대 초반", "본부 사무 행정", "꼼꼼하고 익숙한 방식 선호", "새 전자결재 사용 거부", "위임", "새 시스템을 못 따라갈까 두려움", "oars", "중", "bob", "sage"),
+  ],
+  "공공·교육": [
+    T("변화에 저항하는 장기근속자", "만석", "주무관", "50대 중반", "민원 행정", "원칙을 중시하고 변화에 회의적", "새 업무 프로세스 도입 반대", "위임", "그동안의 방식이 부정당한다고 느낌", "oars", "상", "glasses", "onyx"),
+    T("악성 민원으로 지친 직원", "지은", "주무관", "30대 초반", "민원 응대 창구", "책임감이 강하고 감정을 숨김", "최근 병가 2회", "근태·컨디션", "폭언 민원 후 출근이 두려움", "listen", "상", "bob", "shimmer"),
+    T("순환보직 적응이 어려운 팀원", "승우", "주무관", "30대 중반", "예산 담당(전보 2개월)", "성실하지만 새 분야에 자신 없음", "보고서 반려 3회", "적응·자신감", "전 부서에서는 인정받았지만 지금은 초보가 된 느낌", "oskar", "중", "spiky", "ash"),
+    T("부서 간 협업 갈등", "미경", "교사(부장)", "40대 초반", "학년부장, 교육과정 운영", "추진력 있지만 독단적으로 보임", "타 부서와 행사 일정 충돌", "행동 피드백", "상대 부서가 협조하지 않는다고 느낌", "clear", "중", "long", "coral"),
+  ],
+  "의료·서비스": [
+    T("감정노동에 소진된 직원", "수빈", "주임", "20대 후반", "호텔 프런트 응대", "밝은 척하지만 지쳐 있음", "최근 퇴사 상담 문의", "근태·컨디션", "고객 폭언 후 아무에게도 말하지 못함", "listen", "중", "bob", "shimmer"),
+    T("인수인계 누락이 반복되는 간호사", "혜진", "간호사(3년차)", "20대 후반", "병동 3교대", "성실하지만 바쁠 때 기록을 미룸", "인계 누락 2회", "행동 피드백", "인력 부족으로 한 번에 너무 많은 환자를 맡음", "sbii", "중", "long", "coral"),
+    T("적응이 힘든 신규 간호사", "다은", "간호사(입사 2개월)", "20대 초반", "병동 신규 간호사", "의욕은 있지만 쉽게 위축됨", "선배 지적 후 울었다는 이야기", "적응·자신감", "잘하고 있는 부분을 스스로 못 봄", "oskar", "중", "bob", "shimmer"),
+    T("고객 응대가 미숙한 팀원", "재석", "매니저", "30대 초반", "레스토랑 홀 매니저", "자신감 있지만 말투가 퉁명스러움", "고객 컴플레인 3건", "고객·현장", "주방과의 갈등을 고객 앞에서 드러냄", "feedforward", "하", "spiky", "ash"),
+  ],
+};
+S.industry = store.get("oc.industry", "백화점·유통");
+
+function renderIndustry() {
+  const picker = $("industry-picker");
+  picker.replaceChildren();
+  for (const name of Object.keys(INDUSTRIES)) {
+    const b = el("button", null, name);
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(S.industry === name));
+    b.onclick = () => { S.industry = name; store.set("oc.industry", name); renderIndustry(); };
+    picker.append(b);
+  }
+  const grid = $("industry-grid");
+  grid.replaceChildren();
+  const cache = store.get("oc.industryCache", {});
+  INDUSTRIES[S.industry].forEach((t, i) => {
+    const preset = t.preset && S.scenarios.find((s) => s.id === t.preset);
+    const id = `ind-${S.industry}-${i}`;
+    const b = el("button", "card scenario");
+    const head = el("div", "head");
+    const p = el("div", "portrait");
+    p.innerHTML = charSVG(preset ? preset.id : t.look, "wary", PORTRAIT_VB);
+    const tt = el("div");
+    tt.append(el("span", "lvl" + (t.level === "필수" ? " must" : ""), t.level === "필수" ? "필수 · 상황 판별" : `난도 ${t.level}`),
+              el("h3", null, t.title), el("span", "rec", "추천 스킬: " + SKILLS[t.skill].name));
+    head.append(p, tt);
+    const who = preset ? `${preset.name} · ${preset.role}` : `${t.alias} ${t.rank} · ${t.age} · ${t.job}`;
+    const go = el("span", "go", preset || cache[id] ? "면담 시작 →" : "캐릭터 만들고 시작 →");
+    b.append(head, el("p", null, who), el("p", "muted", preset ? preset.situation : `${t.notes}. 숨은 사정(연습용 가설): ${t.note}`), go);
+    b.onclick = async () => {
+      if (preset) return chooseSkillThen(preset);
+      if (cache[id]) return chooseSkillThen(cache[id]);
+      go.textContent = "캐릭터 만드는 중… (10초 안팎)";
+      b.disabled = true;
+      try {
+        const sc = await api("/api/generate", { profile: t, topic: t.topic, note: t.note });
+        Object.assign(sc, { id, custom: true, memberId: id, topic: t.topic, look: t.look, voice: t.voice, recSkill: t.skill,
+                            tone: [t.age, t.rank, t.traits].join(", "), keys: Object.keys(sc.conditions).length, title: t.title });
+        const c2 = store.get("oc.industryCache", {});
+        c2[id] = sc;
+        store.set("oc.industryCache", c2);
+        chooseSkillThen(sc);
+        go.textContent = "면담 시작 →";
+      } catch (e) {
+        go.textContent = e.message;
+      } finally {
+        b.disabled = false;
+      }
+    };
+    grid.append(b);
+  });
+}
 S.skill = store.get("oc.skill", "") || null;
 
 function skillProgress() {
@@ -968,9 +1122,12 @@ function renderSkillDlg() {
   const sk = SKILLS[pendingSkill];
   $("skill-dlg-card").replaceChildren(sk ? skillDetails(sk) : el("p", "muted", "스킬을 정하지 않고 자유롭게 연습해요. 면담 중에도 언제든 스킬을 고를 수 있어요."));
 }
+$("skill-dlg-time").value = String(store.get("oc.time", 0));
 $("skill-dlg-go").onclick = () => {
   S.skill = pendingSkill;
   store.set("oc.skill", pendingSkill || "");
+  S.timeLimit = Number($("skill-dlg-time").value) || 0;
+  store.set("oc.time", S.timeLimit);
   $("skill-dlg").close();
   start(pendingSc);
 };
@@ -1010,6 +1167,12 @@ function pickTips() {
   const last = judged.length ? judged[judged.length - 1].behaviors || [] : [];
   const has = (tags, k) => k.some((x) => tags.includes(x));
   const tips = [];
+
+  // 시간 관리: 남은 시간이 1/4 이하인데 아직 실행 합의를 안 했으면 가장 먼저 알린다.
+  const left = remainMin();
+  if (left != null && left <= S.timeLimit / 4)
+    tips.push(tip("시간", left > 0 ? `남은 시간 약 ${Math.ceil(left)}분. ${seen.has("action_plan") ? "합의한 내용을 요약하고 다음 점검 시점을 정해 마무리하세요." : "이제 실행 합의(무엇을·언제까지·어떤 지원)로 넘어갈 때예요."}`
+                               : "예정한 시간이 지났어요. 요약하고 마무리한 뒤 '면담 마치고 코칭 받기'를 눌러 보세요.", true));
 
   // 0) 좋은 말이었는데 마음의 열쇠가 남아 상한에 막혔을 때
   const lastEntry = judged[judged.length - 1];
@@ -1079,6 +1242,7 @@ function rewindTo(n) {
   S.openness = before.openness;
   S.met = before.met || [];
   show("talk");
+  startTimer();
   setGauge(S.openness);
   renderKeys();
   setMood(baseMood(S.openness));
@@ -1090,8 +1254,35 @@ function rewindTo(n) {
   $("input").focus();
 }
 
+// ---------- 5번: 면담 타이머 ----------
+S.timeLimit = store.get("oc.time", 0);
+let timerId = null;
+const elapsedMin = () => (S.startedAt ? (Date.now() - S.startedAt) / 60000 : 0);
+const remainMin = () => (S.timeLimit ? S.timeLimit - elapsedMin() : null);
+
+function startTimer() {
+  clearInterval(timerId);
+  S.startedAt = Date.now();
+  S.timeWarned = false;
+  const t = $("timer");
+  const tick = () => {
+    const left = remainMin();
+    const sec = Math.round(Math.abs(left ?? elapsedMin()) * 60);
+    const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    t.hidden = false;
+    t.className = "timer" + (left != null && left <= 0 ? " over" : left != null && left <= S.timeLimit / 4 ? " low" : "");
+    t.textContent = left == null ? `⏱ ${mmss} 경과` : left > 0 ? `⏱ ${mmss} 남음` : `⏱ 시간 초과 +${mmss}`;
+    // 남은 시간이 1/4이 되는 순간 한 번, 말하기 전 체크를 다시 그려 마무리 안내를 띄운다.
+    if (left != null && left <= S.timeLimit / 4 && !S.timeWarned) { S.timeWarned = true; renderTips(); }
+  };
+  tick();
+  timerId = setInterval(tick, 1000);
+}
+const stopTimer = () => clearInterval(timerId);
+
 function start(sc) {
   clearTimeout(moodTimer);
+  startTimer();
   S.sc = sc;
   S.openness = sc.start;
   S.met = [];
@@ -1531,7 +1722,12 @@ async function speak(text) {
   const my = speakId;
   const [voice, tone] = VOICE[S.sc.id] || [S.sc.voice || "alloy", S.sc.tone || ""];
   // 첫 문장과 나머지를 동시에 만들어, 짧은 첫 문장이 오자마자 재생하고 나머지를 이어 붙인다(기다리는 시간 단축).
-  const cut = text.search(/[.?!…](\s|$)/);
+  // 첫 덩어리는 짧을수록 빨리 시작한다: 첫 문장 끝, 없으면 15자 뒤 첫 쉼표, 그래도 길면 40자 근처 띄어쓰기에서 끊는다.
+  let cut = text.search(/[.?!…](\s|$)/);
+  if (cut < 0 || cut > 45) {
+    const comma = text.indexOf(",", 15);
+    cut = comma > 0 && comma <= 45 ? comma : text.indexOf(" ", 40);
+  }
   const parts = cut > 0 && cut < text.length - 2 ? [text.slice(0, cut + 1), text.slice(cut + 1).trim()] : [text];
   const fetchAudio = (t) => fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t, voice, tone }) })
     .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요."); return URL.createObjectURL(await r.blob()); });
@@ -1598,6 +1794,7 @@ function saveSession(c) {
   const prev = all.filter((x) => x.key === key).pop() || null;
   const s = {
     at: new Date().toISOString(), key, title: S.sc.title, name: S.sc.name, total: c.total,
+    minutes: Math.round(elapsedMin()), limit: S.timeLimit || 0,
     axes: Object.fromEntries((c.axes || []).filter((a) => !a.na).map((a) => [a.name, a.score])),
     flags: (c.red_flags || []).length, end: S.openness, keys: `${S.met.length}/${S.sc.keys}`,
     summary: c.summary || "", reflection: c.reflection || null, skill: SKILLS[S.skill]?.name || "자유 연습",
@@ -1849,7 +2046,7 @@ document.querySelectorAll("#bot-chips button").forEach((b) => (b.onclick = () =>
 document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { if (!S.busy) show(b.dataset.go); }));
 
 renderSkillPicker();
-loadScenarios().catch((e) => $("scenario-grid").append(el("p", "line error", e.message)));
+loadScenarios().then(renderIndustry).catch((e) => $("scenario-grid").append(el("p", "line error", e.message)));
 show("pick");
 </script>
 </body>
