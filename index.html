@@ -99,6 +99,17 @@
   .composer { display: flex; gap: 10px; margin-top: 18px; }
   .composer textarea { flex: 1; resize: none; font: inherit; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 14px; min-height: 56px; }
   .btn.rec { background: var(--down); color: #fff; animation: blink 1.2s infinite; }
+  .plan { margin-top: 18px; }
+  .plan h3 { margin: 6px 0 2px; }
+  .pf { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 13px; }
+  .pf textarea, .check input, .check select { font: inherit; font-size: 14.5px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 10px; }
+  .chk { display: block; font-size: 14px; margin: 3px 0; }
+  .retro { margin-top: 14px; padding-top: 10px; border-top: 2px solid #eee; }
+  .check { margin-top: 10px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #FFF8F2; }
+  .bars { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .barrow { display: grid; grid-template-columns: 56px 1fr 90px; align-items: center; gap: 10px; font-size: 14px; }
+  .track { height: 14px; border: 2px solid var(--ink); border-radius: 99px; overflow: hidden; background: #fff; }
+  .fillbar { height: 100%; background: var(--or); }
   .timer { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; border: 2px solid var(--ink); border-radius: 99px; padding: 2px 12px; background: #fff; }
   .timer.low { background: var(--or-soft); }
   .timer.over { background: var(--down); color: #fff; }
@@ -286,9 +297,11 @@
     <nav class="nav" aria-label="메뉴">
       <button data-go="pick">연습하기</button>
       <button data-go="team">우리 팀</button>
+      <button data-go="prep">면담 준비</button>
       <button data-go="growth">내 성장</button>
     </nav>
   </div>
+  <div class="notice" id="due-banner" hidden style="margin-bottom:10px"></div>
 
   <!-- 1. 홈 -->
   <div id="pick">
@@ -512,6 +525,25 @@
     <div class="members" id="members"></div>
   </div>
 
+  <!-- 6. 실제 면담 준비 · 회고 · 점검 -->
+  <div id="prep" hidden>
+    <h2 class="sec" style="margin-top:8px">실제 면담 준비</h2>
+    <p class="muted">실제로 만날 팀원과의 면담 계획을 만들어 두고, 면담 뒤에는 회고와 30·90일 점검까지 이어 가요. 계획은 이 브라우저에만 저장돼요.</p>
+    <form class="card form" id="plan-form">
+      <label>팀원
+        <select name="member" id="plan-member"></select></label>
+      <label>면담 주제
+        <select name="topic" id="plan-topic"></select></label>
+      <label>면담 날짜<input name="date" type="date"></label>
+      <label>집중할 스킬
+        <select name="skill" id="plan-skill"></select></label>
+      <label class="wide">상황 (필수)<textarea name="situation" rows="3" maxlength="600" required placeholder="예: 다음 달 추석 행사 기획 리드를 맡기고 싶은데, 요즘 야근이 잦아 부담스러워하는 것 같음"></textarea></label>
+      <label class="wide">면담 뒤 바라는 결과<input name="outcome" maxlength="300" placeholder="예: 리드를 맡을지 본인이 판단할 수 있게 필요한 지원을 함께 정함"></label>
+      <div class="wide row"><button class="btn primary" id="plan-make">면담 계획 만들기</button><span class="muted" id="plan-msg"></span></div>
+    </form>
+    <div id="plans"></div>
+  </div>
+
   <!-- 5. 내 성장 -->
   <div id="growth" hidden>
     <h2 class="sec" style="margin-top:8px">내 성장 기록</h2>
@@ -619,12 +651,13 @@ const fmtDate = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "short",
 const scParam = () => (S.sc.custom ? S.sc : S.sc.id);  // 맞춤 캐릭터는 시나리오를 통째로 보낸다.
 
 function show(id) {
-  for (const s of ["pick", "talk", "report", "team", "growth"]) $(s).hidden = s !== id;
+  for (const s of ["pick", "talk", "report", "team", "growth", "prep"]) $(s).hidden = s !== id;
   const tab = { talk: "pick", report: "pick" }[id] || id;
   document.querySelectorAll(".nav button").forEach((b) => b.toggleAttribute("aria-current", false));
   document.querySelector(`.nav button[data-go="${tab}"]`)?.setAttribute("aria-current", "page");
   if (id === "team") renderTeam();
   if (id === "growth") renderGrowth();
+  if (id === "prep") renderPrep();
   if (id !== "talk") { stopVoice(); stopTimer(); }
   window.scrollTo(0, 0);
 }
@@ -1882,6 +1915,8 @@ function renderGrowth() {
   for (const s of all) (groups[s.key] ||= []).push(s);
   const avg = Math.round(all.reduce((a, s) => a + s.total, 0) / all.length);
   body.append(section(null, el("p", null, `총 ${all.length}번 연습 · 평균 ${avg}점 · 최근 ${fmtDate(all[all.length - 1].at)}`)));
+  const dash = dashboardSection();
+  if (dash) body.append(dash);
   for (const list of Object.values(groups).reverse()) {
     const first = list[0], last = list[list.length - 1], d = last.total - first.total;
     const h = el("p");
@@ -1915,7 +1950,7 @@ function renderGrowth() {
 }
 
 // ---------- 우리 팀: 맞춤 면담 캐릭터 ----------
-const TOPICS = ["위임", "성과 피드백", "행동 피드백", "동기·몰입", "커리어·성장", "근태·컨디션"];
+const TOPICS = ["위임", "성과 피드백", "행동 피드백", "동기·몰입", "커리어·성장", "근태·컨디션", "평가 면담", "적응·자신감", "고객·현장"];
 
 $("member-form").onsubmit = (e) => {
   e.preventDefault();
@@ -2045,6 +2080,315 @@ $("bot-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.i
 document.querySelectorAll("#bot-chips button").forEach((b) => (b.onclick = () => botAsk(b.textContent)));
 document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { if (!S.busy) show(b.dataset.go); }));
 
+// ---------- 8번: 스킬별 강약점 (저장된 연습 기록을 규칙으로 집계, AI 호출 없음) ----------
+const AXIS_NAMES = ["합의", "경청", "질문", "피드백", "실행"];
+const AXIS_SKILL = { "합의": "clear", "경청": "listen", "질문": "question", "피드백": "sbii", "실행": "grow" };
+const avgOf = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+function axisStats() {
+  const ss = store.get("oc.sessions", []).filter((s) => s.axes);
+  return AXIS_NAMES.map((name) => {
+    const vals = ss.map((s) => s.axes[name]).filter((v) => v != null);
+    const half = Math.floor(vals.length / 2);
+    return { name, n: vals.length, avg: vals.length ? avgOf(vals) : null,
+             trend: vals.length >= 4 ? avgOf(vals.slice(half)) - avgOf(vals.slice(0, half)) : null };
+  });
+}
+const weakAxes = () => axisStats().filter((a) => a.avg != null && a.avg < 4).sort((a, b) => a.avg - b.avg).slice(0, 2).map((a) => a.name);
+
+function dashboardSection() {
+  const stats = axisStats().filter((a) => a.avg != null);
+  if (!stats.length) return null;
+  const bars = el("div", "bars");
+  for (const a of stats) {
+    const row = el("div", "barrow");
+    const track = el("div", "track");
+    const fill = el("div", "fillbar");
+    fill.style.width = `${(a.avg / 5) * 100}%`;
+    track.append(fill);
+    const tr = a.trend == null ? "" : a.trend >= 0.3 ? ` ▲${a.trend.toFixed(1)}` : a.trend <= -0.3 ? ` ▼${Math.abs(a.trend).toFixed(1)}` : " ―";
+    row.append(el("b", null, a.name), track, el("span", a.trend >= 0.3 ? "delta-up" : a.trend <= -0.3 ? "delta-down" : "", `${a.avg.toFixed(1)}${tr}`));
+    bars.append(row);
+  }
+  const sorted = [...stats].sort((x, y) => y.avg - x.avg);
+  const best = sorted[0], weak = sorted[sorted.length - 1];
+  const rec = AXIS_SKILL[weak.name];
+  const go = el("button", "btn primary", `${SKILLS[rec].name}로 연습하러 가기`);
+  go.onclick = () => { S.skill = rec; store.set("oc.skill", rec); renderSkillPicker(); show("pick"); };
+  const counts = {};
+  for (const s of store.get("oc.sessions", [])) counts[s.skill || "자유 연습"] = (counts[s.skill || "자유 연습"] || 0) + 1;
+  const chips = el("div", "habits good");
+  for (const [k, n] of Object.entries(counts)) chips.append(el("span", null, `${k} ${n}회`));
+  const plans = store.get("oc.plans", []);
+  const checks = plans.flatMap((p) => p.checks || []).filter((c) => c.done);
+  const score = { "예": 1, "일부": 0.5, "아니오": 0 };
+  const rate = checks.length ? Math.round((100 * checks.reduce((a, c) => a + (score[c.done.result] ?? 0), 0)) / checks.length) : null;
+  return section("스킬별 강약점",
+    el("p", "muted", "역량별 평균 점수(5점 만점)와 추이예요. ▲▼는 앞쪽 절반 연습 대비 최근 절반의 변화예요."),
+    bars,
+    el("p", null, `강점: ${best.name} (${best.avg.toFixed(1)}) · 보완할 점: ${weak.name} (${weak.avg.toFixed(1)}) → 추천 스킬: ${SKILLS[rec].name}`),
+    go,
+    el("h4", null, "연습한 스킬"), chips,
+    el("h4", null, "실제 면담으로 이어진 정도"),
+    el("p", null, `면담 계획 ${plans.length}건 · 회고 ${plans.filter((p) => p.retro).length}건 · 점검 완료 ${checks.length}건` +
+                  (rate != null ? ` · 합의한 실행이 지켜진 비율 ${rate}%` : "")));
+}
+
+// ---------- 6번: 실제 면담 준비 ----------
+const savePlan = (p) => { const ps = store.get("oc.plans", []); const i = ps.findIndex((x) => x.id === p.id); if (i >= 0) ps[i] = p; store.set("oc.plans", ps); };
+const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
+
+function renderPrep() {
+  const team = store.get("oc.team", []);
+  $("plan-member").replaceChildren(Object.assign(el("option", null, "팀원 정보 없이 (일반 계획)"), { value: "" }),
+    ...team.map((m) => Object.assign(el("option", null, `${m.alias} ${m.rank}`.trim()), { value: m.id })));
+  $("plan-topic").replaceChildren(...TOPICS.map((t) => Object.assign(el("option", null, t + " 면담"), { value: t })));
+  $("plan-skill").replaceChildren(Object.assign(el("option", null, "상황에 맞게 추천"), { value: "" }),
+    ...Object.entries(SKILLS).map(([id, sk]) => Object.assign(el("option", null, sk.name), { value: id })));
+  const box = $("plans");
+  box.replaceChildren();
+  if ("Notification" in window && Notification.permission === "default") {
+    const nb = el("button", "btn", "🔔 30·90일 점검 브라우저 알림 켜기");
+    nb.onclick = () => Notification.requestPermission().then(renderPrep);
+    box.append(nb);
+  }
+  const plans = store.get("oc.plans", []);
+  if (!plans.length) box.append(el("p", "muted", "아직 만든 면담 계획이 없어요."));
+  for (const p of plans) box.append(planCard(p));
+}
+
+$("plan-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const m = store.get("oc.team", []).find((x) => x.id === f.member) || null;
+  $("plan-make").disabled = true;
+  $("plan-msg").textContent = "계획 만드는 중… (10초 안팎)";
+  try {
+    // 스킬을 '추천'으로 두면 연습하기 화면과 같은 기준(주제별 추천 스킬)을 쓴다.
+    const plan = await api("/api/plan", { member: m || {}, topic: f.topic, situation: f.situation, outcome: f.outcome, weak: weakAxes(),
+                                          skill: f.skill || REC_SKILL[f.topic] || null });
+    const plans = store.get("oc.plans", []);
+    plans.unshift({ id: Date.now().toString(36), at: new Date().toISOString(), memberId: m?.id || null,
+                    member: m ? `${m.alias} ${m.rank}`.trim() : "팀원", profile: m, topic: f.topic, situation: f.situation,
+                    outcome: f.outcome, date: f.date || "", plan, done: [], retro: null, checks: [] });
+    store.set("oc.plans", plans);
+    e.target.reset();
+    $("plan-msg").textContent = "";
+    renderPrep();
+  } catch (err) {
+    $("plan-msg").textContent = err.message;
+  } finally {
+    $("plan-make").disabled = false;
+  }
+};
+
+function planHTML(p) {
+  const pl = p.plan, li = (xs) => (xs || []).map((x) => `<li>${esc(x)}</li>`).join("");
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>1on1 면담 계획</title></head>
+<body style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:720px;margin:0 auto;padding:20px;line-height:1.6;color:#111">
+<h1 style="font-size:20px">1on1 면담 계획 — ${esc(p.member)} · ${esc(p.topic)}${p.date ? ` · ${esc(p.date)}` : ""}</h1>
+<p><b>상황</b> ${esc(p.situation)}</p><p><b>목표</b> ${esc(pl.goal)}</p><p><b>성공 기준</b> ${esc(pl.success)}</p>
+<p><b>오프닝</b> “${esc(pl.opening)}”</p><p><b>집중 스킬</b> ${esc(SKILLS[pl.skill]?.name || "")}</p>
+<h2 style="font-size:16px">대화 흐름</h2><ol>${(pl.flow || []).map((f) => `<li><b>${esc(f.step)}</b> ${esc(f.line)}</li>`).join("")}</ol>
+<h2 style="font-size:16px">꼭 물을 질문</h2><ul>${li(pl.questions)}</ul>
+<h2 style="font-size:16px">피할 말 → 대신</h2><ul>${(pl.avoid || []).map((a) => `<li>“${esc(a.say)}” (${esc(a.why)}) → “${esc(a.instead)}”</li>`).join("")}</ul>
+<h2 style="font-size:16px">이렇게 나오면</h2><ul>${(pl.if_resist || []).map((r) => `<li>${esc(r.reaction)} → “${esc(r.response)}”</li>`).join("")}</ul>
+<h2 style="font-size:16px">면담 전 체크리스트</h2><ul>${li(pl.checklist)}</ul></body></html>`;
+}
+
+function planCard(p) {
+  const pl = p.plan;
+  const card = el("section", "card plan");
+  card.append(el("span", "tag", `${p.topic} 면담`), el("h3", null, `${p.member}${p.date ? " · " + p.date : ""}`), el("p", "muted", p.situation));
+  const edits = [];
+  const field = (label, key, rows = 2, list = false) => {
+    const ta = el("textarea");
+    Object.assign(ta, { rows, value: list ? (pl[key] || []).join("\n") : pl[key] || "" });
+    edits.push([key, ta, list]);
+    const lb = el("label", "pf");
+    lb.append(el("b", null, label + (list ? " (한 줄에 하나)" : "")), ta);
+    return lb;
+  };
+  card.append(el("p", null, "집중 스킬: " + (SKILLS[pl.skill]?.name || "-")),
+              field("목표", "goal"), field("성공 기준", "success"), field("오프닝 문장", "opening", 3));
+  const flow = el("ol");
+  for (const f of pl.flow || []) { const li = el("li"); li.append(el("b", null, f.step + " "), document.createTextNode(f.line)); flow.append(li); }
+  card.append(el("h4", null, "대화 흐름"), flow, field("꼭 물을 질문", "questions", Math.max(3, (pl.questions || []).length + 1), true));
+  const avoid = el("ul");
+  for (const a of pl.avoid || []) { const li = el("li"); li.append(el("span", "delta-down", `“${a.say}” `), el("span", "muted", `(${a.why}) `), el("span", "delta-up", `→ “${a.instead}”`)); avoid.append(li); }
+  const resist = el("ul");
+  for (const r of pl.if_resist || []) { const li = el("li"); li.append(el("b", null, r.reaction + " → "), document.createTextNode(`“${r.response}”`)); resist.append(li); }
+  const checklist = el("div");
+  (pl.checklist || []).forEach((c, i) => {
+    const lb = el("label", "chk");
+    const cb = el("input");
+    Object.assign(cb, { type: "checkbox", checked: (p.done || []).includes(i) });
+    cb.onchange = () => { p.done = cb.checked ? [...(p.done || []), i] : (p.done || []).filter((x) => x !== i); savePlan(p); };
+    lb.append(cb, document.createTextNode(" " + c));
+    checklist.append(lb);
+  });
+  card.append(el("h4", null, "피할 말 → 대신 할 말"), avoid, el("h4", null, "팀원이 이렇게 나오면"), resist, el("h4", null, "면담 전 체크리스트"), checklist);
+
+  const msg = el("p", "muted");
+  const save = el("button", "btn", "수정 저장");
+  save.onclick = () => {
+    for (const [key, ta, list] of edits) pl[key] = list ? ta.value.split("\n").map((s) => s.trim()).filter(Boolean) : ta.value.trim();
+    savePlan(p);
+    msg.textContent = "저장했어요.";
+  };
+  const print = el("button", "btn", "인쇄·PDF");
+  print.onclick = () => { const w = window.open("", "_blank"); if (!w) return (msg.textContent = "팝업이 막혔어요. 팝업을 허용해 주세요."); w.document.write(planHTML(p)); w.document.close(); w.print(); };
+  const practice = el("button", "btn primary", "이 계획으로 먼저 연습하기");
+  practice.onclick = () => practiceFrom(p, `${p.situation} 리더가 바라는 결과: ${p.outcome || "-"}`, pl.skill, practice);
+  const retroBtn = el("button", "btn", p.retro ? "회고 다시 쓰기" : "실제 면담 후 회고하기");
+  const retroBox = el("div");
+  retroBtn.onclick = () => retroBox.replaceChildren(retroForm(p));
+  const del = el("button", "btn", "삭제");
+  del.onclick = () => { if (confirm("이 면담 계획과 회고·점검 기록을 지울까요? 되돌릴 수 없어요.")) { store.set("oc.plans", store.get("oc.plans", []).filter((x) => x.id !== p.id)); renderPrep(); renderDueBanner(); } };
+  const row = el("div", "btnrow noprint");
+  row.append(save, print, practice, retroBtn, del);
+  card.append(row, msg, retroBox);
+  if (p.retro) card.append(retroView(p));
+  return card;
+}
+
+// 계획·회고에서 바로 연습: 팀원 정보와 상황으로 연습 캐릭터를 만들고 스킬을 미리 골라 둔다.
+async function practiceFrom(p, note, skill, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "연습 캐릭터 만드는 중…";
+  try {
+    const profile = p.profile || { alias: "팀원", rank: "" };
+    const sc = await api("/api/generate", { profile, topic: p.topic, note });
+    Object.assign(sc, { id: `plan-${p.id}-${Date.now()}`, custom: true, memberId: p.memberId || `plan-${p.id}`, topic: p.topic,
+                        look: profile.look || "glasses", voice: profile.voice || "sage", recSkill: skill,
+                        tone: [profile.age, profile.rank, profile.traits].filter(Boolean).join(", "), keys: Object.keys(sc.conditions).length });
+    S.skill = skill;
+    store.set("oc.skill", skill);
+    chooseSkillThen(sc);
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+// ---------- 7번: 실제 면담 후 회고 ----------
+function retroForm(p) {
+  const f = el("form", "form card");
+  f.append(el("h4", null, "실제 면담 회고"));
+  const tried = el("div", "wide");
+  tried.append(el("b", null, "계획대로 시도한 것"));
+  const items = [p.plan.opening && "오프닝 문장", ...(p.plan.questions || [])].filter(Boolean);
+  for (const q of items) { const lb = el("label", "chk"); const cb = Object.assign(el("input"), { type: "checkbox", value: q }); lb.append(cb, document.createTextNode(" " + q)); tried.append(lb); }
+  const area = (name, label, ph) => { const lb = el("label", "wide"); lb.append(label, Object.assign(el("textarea"), { name, rows: 2, maxLength: 600, placeholder: ph })); return lb; };
+  const reaction = el("label");
+  const sel = Object.assign(el("select"), { name: "reaction" });
+  for (const [v, t] of [[5, "5 매우 열려 있었음"], [4, "4"], [3, "3 보통"], [2, "2"], [1, "1 매우 닫혀 있었음"]]) sel.append(Object.assign(el("option", null, t), { value: v, selected: v === 3 }));
+  reaction.append("팀원 반응", sel);
+  const msg = el("span", "muted");
+  const submit = el("button", "btn primary", "회고 정리하기");
+  f.append(tried, area("went_well", "잘 된 점", "예: 오프닝에서 목적을 말하니 표정이 풀렸음"),
+           area("hard", "어려웠던 순간", "예: 일정 이야기가 나오자 '그럼 누가 하냐'며 반박함"),
+           area("member_said", "팀원이 한 말·반응", "예: 신규 매장 일이 끝나는 다음 달부터는 가능하다고 함"),
+           reaction, area("agreed", "합의한 실행", "예: 다음 주 화요일까지 행사 초안 범위를 같이 정하기"),
+           area("next_change", "다음에 바꾸고 싶은 것", "예: 반박이 나오면 바로 설득하지 말고 먼저 반영하기"));
+  const row = el("div", "wide row");
+  row.append(submit, msg);
+  f.append(row);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    const actual = { ...d, tried: [...f.querySelectorAll(".chk input:checked")].map((x) => x.value) };
+    submit.disabled = true;
+    msg.textContent = "회고 정리 중…";
+    try {
+      const r = await api("/api/retro", { plan: { goal: p.plan.goal, opening: p.plan.opening, topic: p.topic, member: p.member }, actual });
+      p.retro = { ...r, input: actual, at: new Date().toISOString() };
+      const base = p.date ? new Date(p.date) : new Date();
+      p.checks = [[30, r.check_30], [90, r.check_90]].map(([days, q]) => ({ days, q, due: addDays(base, days).toISOString().slice(0, 10), done: null }));
+      savePlan(p);
+      renderPrep();
+      renderDueBanner();
+    } catch (err) {
+      msg.textContent = err.message;
+      submit.disabled = false;
+    }
+  };
+  return f;
+}
+
+function retroView(p) {
+  const r = p.retro;
+  const sec = el("div", "retro");
+  const next = el("button", "btn primary", `이 회고로 다음 연습하기 (${SKILLS[r.next_skill]?.name || "GROW"})`);
+  next.onclick = () => practiceFrom(p, r.practice_note || p.situation, r.next_skill, next);
+  sec.append(el("h4", null, `회고 (${fmtDate(r.at)})`), el("p", null, r.insight));
+  if (r.went_well?.length) { sec.append(el("b", null, "잘한 점")); sec.append(list(r.went_well)); }
+  if (r.improve?.length) { sec.append(el("b", null, "다음에 바꿀 것")); sec.append(list(r.improve)); }
+  if (r.practice_note) sec.append(el("p", "muted", "다음 연습 상황: " + r.practice_note));
+  sec.append(next);
+  // ---------- 9번: 30·90일 점검 ----------
+  for (const c of p.checks || []) sec.append(checkView(p, c));
+  return sec;
+}
+
+function checkView(p, c) {
+  const box = el("div", "check");
+  const today = new Date().toISOString().slice(0, 10);
+  box.append(el("b", null, `${c.days}일 점검 · ${c.due}${!c.done && c.due <= today ? " (오늘 점검할 차례)" : ""}`), el("p", null, c.q || "합의한 실행이 지켜졌는지 확인해요."));
+  if (c.done) {
+    box.append(el("p", "muted", `결과: 실행 ${c.done.result} · 팀원 체감 ${c.done.feel}/5 · ${c.done.memo || ""} (${fmtDate(c.done.at)})`));
+    return box;
+  }
+  const res = el("select");
+  for (const v of ["예", "일부", "아니오"]) res.append(Object.assign(el("option", null, `합의한 실행: ${v}`), { value: v }));
+  const feel = el("select");
+  for (const v of [5, 4, 3, 2, 1]) feel.append(Object.assign(el("option", null, `팀원 체감 ${v}/5`), { value: v, selected: v === 3 }));
+  const memo = Object.assign(el("input"), { placeholder: "팀원에게 생긴 변화, 다음 할 일" });
+  const ok = el("button", "btn", "점검 기록");
+  ok.onclick = () => { c.done = { result: res.value, feel: Number(feel.value), memo: memo.value.trim(), at: new Date().toISOString() }; savePlan(p); renderPrep(); renderDueBanner(); };
+  const ics = el("button", "btn", "📅 캘린더에 추가(.ics)");
+  ics.onclick = () => downloadIcs(p, c);
+  const row = el("div", "mailrow");
+  row.append(res, feel, memo, ok, ics);
+  box.append(row);
+  return box;
+}
+
+// 캘린더 파일: 앱을 닫아 두어도 휴대폰·PC 캘린더가 점검일 오전 9시에 알려 준다.
+function downloadIcs(p, c) {
+  const t = (s) => String(s || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, " ");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//1on1-coach//KO", "BEGIN:VEVENT",
+    `UID:${p.id}-${c.days}@1on1-coach`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${c.due.replace(/-/g, "")}`, `SUMMARY:${t(`1on1 ${c.days}일 점검 - ${p.member}`)}`,
+    `DESCRIPTION:${t(`${c.q} / 합의한 실행: ${p.retro?.input?.agreed || "-"}`)}`,
+    "BEGIN:VALARM", "TRIGGER:PT9H", "ACTION:DISPLAY", `DESCRIPTION:${t(`1on1 ${c.days}일 점검`)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = `1on1-${c.days}일점검-${p.member}.ics`;
+  a.click();
+}
+
+function renderDueBanner() {
+  const today = new Date().toISOString().slice(0, 10);
+  const due = store.get("oc.plans", []).flatMap((p) => (p.checks || []).filter((c) => !c.done && c.due <= today).map((c) => `${p.member} ${c.days}일 점검`));
+  const b = $("due-banner");
+  b.hidden = !due.length;
+  if (!due.length) return;
+  const go = el("button", "btn", "점검하러 가기");
+  go.style.marginLeft = "8px";
+  go.onclick = () => show("prep");
+  b.replaceChildren(el("b", null, `🔔 점검할 면담 ${due.length}건`), document.createTextNode(" " + due.join(", ")), go);
+  if ("Notification" in window && Notification.permission === "granted" && !sessionStorage.getItem("oc.notified")) {
+    new Notification("1on1 점검할 면담이 있어요", { body: due.join(", ") });
+    sessionStorage.setItem("oc.notified", "1");  // 같은 창에서는 한 번만 알린다.
+  }
+}
+
+renderDueBanner();
 renderSkillPicker();
 loadScenarios().then(renderIndustry).catch((e) => $("scenario-grid").append(el("p", "line error", e.message)));
 show("pick");

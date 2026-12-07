@@ -364,7 +364,8 @@ def judge_prompt(sc, met):
 - reflection: 직전 팀원 말의 내용을 자기 말로 되짚음 (단순 반영, ICF 6)
 - complex_reflection: 팀원 말 이면의 감정이나 의미까지 짚어 되돌려 줌 (감정·의미 반영, ICF 6.04)
 - summary: 지금까지 들은 내용을 정리해 확인함
-- affirmation: 팀원의 구체적 행동·노력·강점을 인정함 (구체적인 사례가 있어야 함)
+- affirmation: 팀원의 구체적 행동·노력·강점을 인정함. 무엇을·언제 했는지 사례나 수치가 있을 때만 준다.
+  '실적이 대단해요', '늘 고마워요', '잘하고 있어요'처럼 사례 없는 칭찬은 affirmation이 아니라 empty_praise다.
 - sbi_fact: 언제·어디서(상황), 관찰한 행동을 판단 없이, 그 영향을 말함. '상황·행동·영향'이라는 단어를 말하는 것이 아니라,
   구체적인 시점과 관찰 가능한 행동(실제로 한 말이나 행동)이 있을 때만 준다. '태도가 별로예요'처럼 평가하는 말은 행동이 아니라 label이고,
   '다들 불편해한다'는 hearsay다.
@@ -861,6 +862,100 @@ def generate(req):
     return clean_custom(out)
 
 
+# ---- 6번: 실제 면담 준비 도구 ----
+def _s(v, n):
+    return str(v or "").strip()[:n]
+
+
+def _list(v, n, size=200):
+    return [_s(x, size) for x in (v if isinstance(v, list) else []) if _s(x, size)][:n]
+
+
+def plan(req):
+    p = req.get("member") if isinstance(req.get("member"), dict) else {}
+    member = {k: _s(p.get(k), n) for k, n in PROFILE_FIELDS.items()}
+    topic = req.get("topic") if req.get("topic") in TOPICS else None
+    situation, outcome = _s(req.get("situation"), 600), _s(req.get("outcome"), 300)
+    if not topic or not situation:
+        raise ValueError("면담 주제와 상황을 적어 주세요.")
+    weak = _list(req.get("weak"), 5, 20)
+    skill = req.get("skill") if req.get("skill") in SKILLS else None
+    who = " / ".join(f"{k} {v}" for k, v in member.items() if v) or "정보 없음"
+    skills = "\n".join(f"- {k}: {v}" for k, v in SKILLS.items())
+    system = f"""너는 리더의 실제 1on1 면담을 준비시켜 주는 리더십 코치다. 리더가 내일 실제로 들고 들어갈 면담 계획을 만든다.
+
+[팀원] {who}
+[면담 주제] {topic} — {TOPICS[topic]}
+[상황] {situation}
+[리더가 바라는 결과] {outcome or '미입력'}
+[리더가 연습에서 약했던 역량] {', '.join(weak) or '자료 없음'}
+[리더가 고른 스킬] {SKILLS[skill] if skill else '없음 — 아래 목록에서 상황에 맞는 것을 골라 skill에 id로 쓴다'}
+[고를 수 있는 스킬]
+{skills}
+
+[원칙]
+- 상황 판별을 먼저 한다: 괴롭힘·건강 위기 같은 안전·법적 신호가 있으면 코칭이 아니라 절차 안내·연계 계획을 세우고 checklist 맨 앞에 사내 창구 확인을 넣는다.
+- 모든 문장은 리더가 그대로 말할 수 있는 한국어 구어체 존댓말로, 이 팀원과 상황에 맞춰 구체적으로 쓴다.
+- 질문은 판단 없는 열린 질문으로. 팀원의 숨은 사정을 단정하지 말고 물어서 확인하게 한다.
+- 리더가 약했던 역량을 보완하는 요소(예: 경청이 약하면 반영 문장)를 계획에 일부러 넣는다.
+- 피할 말에는 이 상황에서 리더가 하기 쉬운 실수를 쓴다 (낙인, 비교, 일방 지시, 허락 없는 조언, 지킬 수 없는 약속 등).
+
+출력은 JSON 하나로만 한다:
+{{"skill": "스킬 id", "goal": "이 면담의 목표 한 문장", "success": "면담이 잘 끝났다고 볼 기준 한 문장",
+  "opening": "첫마디 1~2문장 (목적과 안전 신호 포함)",
+  "flow": [{{"step": "단계 이름 (고른 스킬의 단계)", "line": "그 단계에서 할 말 예시"}}],
+  "questions": ["꼭 물을 열린 질문 4~6개"],
+  "avoid": [{{"say": "피할 말", "why": "왜 안 되는지", "instead": "대신 할 말"}}],
+  "if_resist": [{{"reaction": "팀원이 이렇게 반응하면", "response": "이렇게 받는다"}}],
+  "checklist": ["면담 전에 준비·확인할 것 3~5개"]}}"""
+    out = chat([{"role": "system", "content": system}, {"role": "user", "content": "면담 계획을 만들어 주세요."}], 0.4)
+    pairs = lambda v, keys, n: [{k: _s(x.get(k), 300) for k in keys} for x in (v if isinstance(v, list) else []) if isinstance(x, dict)][:n]
+    return {
+        "skill": out.get("skill") if out.get("skill") in SKILLS else (skill or "grow"),
+        "goal": _s(out.get("goal"), 300), "success": _s(out.get("success"), 300), "opening": _s(out.get("opening"), 400),
+        "flow": pairs(out.get("flow"), ("step", "line"), 6), "questions": _list(out.get("questions"), 6, 300),
+        "avoid": pairs(out.get("avoid"), ("say", "why", "instead"), 5), "if_resist": pairs(out.get("if_resist"), ("reaction", "response"), 4),
+        "checklist": _list(out.get("checklist"), 6, 300),
+    }
+
+
+# ---- 7번: 실제 면담 회고 → 다음 연습으로 연결 ----
+def retro(req):
+    pl = req.get("plan") if isinstance(req.get("plan"), dict) else {}
+    a = req.get("actual") if isinstance(req.get("actual"), dict) else {}
+    actual = {k: _s(a.get(k), 600) for k in ("went_well", "hard", "member_said", "agreed", "next_change")}
+    if not any(actual.values()):
+        raise ValueError("실제 면담에서 있었던 일을 하나 이상 적어 주세요.")
+    reaction = clamp(to_int(a.get("reaction"), 3), 1, 5)
+    tried = _list(a.get("tried"), 10, 200)
+    skills = "\n".join(f"- {k}: {v}" for k, v in SKILLS.items())
+    system = f"""너는 리더의 실제 1on1 면담을 함께 돌아보는 리더십 코치다. 계획과 실제를 비교해 배운 점을 정리하고, 다음 연습으로 연결한다.
+
+[면담 계획] 목표: {_s(pl.get('goal'), 300)} / 오프닝: {_s(pl.get('opening'), 300)} / 주제: {_s(pl.get('topic'), 30)} / 팀원: {_s(pl.get('member'), 60)}
+[계획대로 시도한 것] {', '.join(tried) or '기록 없음'}
+[잘 된 점] {actual['went_well'] or '-'}
+[어려웠던 순간] {actual['hard'] or '-'}
+[팀원이 한 말·반응] {actual['member_said'] or '-'} (리더가 느낀 팀원 반응 {reaction}/5)
+[합의한 실행] {actual['agreed'] or '-'}
+[다음에 바꾸고 싶은 것] {actual['next_change'] or '-'}
+[연습할 수 있는 스킬]
+{skills}
+
+[원칙] 리더가 적은 사실만 근거로 쓴다. 잘한 점을 먼저 구체적으로 인정하고, 개선점은 한두 가지로 좁힌다.
+practice_note는 '어려웠던 순간'을 다시 연습할 수 있는 상황 설명(연습용 AI 캐릭터를 만들 때 쓴다)으로, 팀원의 실제 반응을 반영해 쓴다.
+
+출력은 JSON 하나로만 한다:
+{{"insight": "이번 면담에서 배운 점 2문장", "went_well": ["잘한 점"], "improve": ["다음에 바꿀 것 1~2개"],
+  "next_skill": "다음에 연습할 스킬 id", "practice_note": "다음 연습 상황 설명 2~3문장",
+  "check_30": "30일 뒤 점검 때 확인할 것 한 문장", "check_90": "90일 뒤 점검 때 확인할 것 한 문장"}}"""
+    out = chat([{"role": "system", "content": system}, {"role": "user", "content": "회고를 정리해 주세요."}], 0.3)
+    return {
+        "insight": _s(out.get("insight"), 400), "went_well": _list(out.get("went_well"), 4, 300), "improve": _list(out.get("improve"), 3, 300),
+        "next_skill": out.get("next_skill") if out.get("next_skill") in SKILLS else "grow",
+        "practice_note": _s(out.get("practice_note"), 400), "check_30": _s(out.get("check_30"), 300), "check_90": _s(out.get("check_90"), 300),
+    }
+
+
 # ---- 코칭 도우미 챗봇: 면담·피드백·코칭 질문에만 답한다 ----
 ASSISTANT_PROMPT = """너는 '코칭 도우미'다. 리더의 1on1 면담, 피드백, 코칭, 위임, 어려운 대화에 관한 질문에만 답하는 전문 챗봇이다.
 
@@ -941,7 +1036,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         routes = {"/api/turn": turn, "/api/coach": coach, "/api/tts": tts, "/api/generate": generate,
-                  "/api/assistant": assistant, "/api/mail": email}
+                  "/api/assistant": assistant, "/api/mail": email, "/api/plan": plan, "/api/retro": retro}
         if self.path not in routes:
             return self.send(404, {"error": "없는 주소입니다."})
         size = to_int(self.headers.get("Content-Length"))

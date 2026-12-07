@@ -168,6 +168,22 @@ for bad in (lambda: app.assistant({"messages": []}), lambda: app.generate({"prof
     except ValueError:
         pass
 
+# 19) 면담 준비·회고: 형식을 다듬고, 모르는 스킬 id는 기본값으로, 필수 입력이 없으면 거절한다.
+app.chat = lambda messages, temperature, json_mode=True: {
+    "skill": "없는스킬", "goal": "g", "opening": "o", "flow": [{"step": "G", "line": "l", "x": 1}, "잘못된 값"],
+    "questions": ["q1", "", "q2"], "avoid": [{"say": "s", "why": "w", "instead": "i"}], "checklist": ["c"]}
+pl = app.plan({"topic": "위임", "situation": "리드를 맡기고 싶음", "skill": "oskar"})
+assert pl["skill"] == "oskar" and pl["flow"] == [{"step": "G", "line": "l"}] and pl["questions"] == ["q1", "q2"], pl
+app.chat = lambda messages, temperature, json_mode=True: {"insight": "i", "next_skill": "clear", "improve": ["a"]}
+rt = app.retro({"plan": {"goal": "g"}, "actual": {"hard": "반박함", "reaction": 9}})
+assert rt["next_skill"] == "clear" and rt["improve"] == ["a"], rt
+for bad in (lambda: app.plan({"topic": "위임"}), lambda: app.retro({"actual": {}})):
+    try:
+        bad()
+        raise AssertionError("ValueError가 나야 함")
+    except ValueError:
+        pass
+
 # 18) 말 습관 분석: 군말·얼버무림·지시형·질문형·말 속도를 규칙으로 센다.
 hs = app.speech_habits(app.clean_history([
     {"role": "member", "text": "o"},
