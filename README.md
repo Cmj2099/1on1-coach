@@ -24,4 +24,5 @@ python3 test_app.py            # AI 호출 없는 셀프 체크
 
 이 저장소를 Vercel에서 Import하면 `index.html`은 정적 페이지로, `api/*.py`는 Python 함수로 배포됩니다.
 Vercel 프로젝트의 Environment Variables에 `OPENAI_API_KEY`를 넣습니다(메일 발송은 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_ALLOWED_TO`).
+공개 주소로 배포할 때는 `ACCESS_CODE`(입장 코드)를 함께 넣으세요. 설정하면 그 코드를 아는 사람만 AI 기능을 쓸 수 있어 API 요금이 새지 않습니다.
 main 브랜치에 push하면 자동으로 다시 배포됩니다.
