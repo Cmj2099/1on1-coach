@@ -631,9 +631,16 @@ function el(tag, cls, text) {
   return e;
 }
 
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+// 서버에 입장 코드(ACCESS_CODE)가 설정돼 있으면 처음 한 번 묻고 이 브라우저에 기억한다.
+const postHeaders = () => ({ "Content-Type": "application/json", "X-Access-Code": localStorage.getItem("oc.code") || "" });
+
+async function api(path, body, retried = false) {
+  const r = await fetch(path, body ? { method: "POST", headers: postHeaders(), body: JSON.stringify(body) } : {});
   const data = await r.json().catch(() => ({ error: "서버 응답을 읽지 못했습니다." }));
+  if (r.status === 401 && data.need_code && !retried) {
+    const code = prompt("입장 코드를 입력해 주세요. (앱을 배포한 사람에게 받은 코드)");
+    if (code) { localStorage.setItem("oc.code", code.trim()); return api(path, body, true); }
+  }
   if (!r.ok) {
     const err = new Error(data.error || "요청에 실패했습니다.");
     err.fallback = !!data.fallback;
@@ -1762,7 +1769,7 @@ async function speak(text) {
     cut = comma > 0 && comma <= 45 ? comma : text.indexOf(" ", 40);
   }
   const parts = cut > 0 && cut < text.length - 2 ? [text.slice(0, cut + 1), text.slice(cut + 1).trim()] : [text];
-  const fetchAudio = (t) => fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t, voice, tone }) })
+  const fetchAudio = (t) => fetch("/api/tts", { method: "POST", headers: postHeaders(), body: JSON.stringify({ text: t, voice, tone }) })
     .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요."); return URL.createObjectURL(await r.blob()); });
   const jobs = parts.map(fetchAudio);
   const play = (url) => new Promise((res) => {

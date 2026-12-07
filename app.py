@@ -20,6 +20,7 @@
 점수는 개발용 참고치다. 사람 평가자와의 일치도 검증 전이므로 인사평가에 쓰지 않는다.
 """
 import concurrent.futures as cf
+import hmac
 import json
 import os
 import pathlib
@@ -1039,6 +1040,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/assistant": assistant, "/api/mail": email, "/api/plan": plan, "/api/retro": retro}
         if self.path not in routes:
             return self.send(404, {"error": "없는 주소입니다."})
+        # 공개 배포 시 남이 내 API 키로 쓰지 못하게: ACCESS_CODE를 설정하면 그 코드를 아는 사람만 AI 기능을 쓴다.
+        code = os.environ.get("ACCESS_CODE", "")
+        if code and not hmac.compare_digest(self.headers.get("X-Access-Code", ""), code):
+            return self.send(401, {"error": "입장 코드가 맞지 않아요.", "need_code": True})
         size = to_int(self.headers.get("Content-Length"))
         if not 0 < size <= 400_000:
             return self.send(400, {"error": "요청 크기가 올바르지 않습니다."})
