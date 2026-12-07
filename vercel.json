@@ -1,0 +1,6 @@
+{
+  "builds": [
+    { "src": "api/*.py", "use": "@vercel/python", "config": { "maxDuration": 60 } },
+    { "src": "index.html", "use": "@vercel/static" }
+  ]
+}
