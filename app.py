@@ -231,6 +231,10 @@ def openai_post(path, body):
             detail = json.loads(detail)["error"]["message"]
         except (ValueError, KeyError, TypeError):
             pass
+        if e.code in (401, 403):  # 키 문제: 공개 화면에 키 일부가 담긴 원문을 보이지 않는다.
+            raise RuntimeError("서버의 OpenAI API 키가 올바르지 않아요. 앱 관리자에게 알려 주세요.")
+        if e.code == 429:
+            raise RuntimeError("AI 사용량이 많거나 한도에 닿았어요. 잠시 뒤 다시 시도해 주세요.")
         raise RuntimeError(f"OpenAI 오류 {e.code}: {detail}")
     except ue.URLError as e:
         raise RuntimeError(f"OpenAI에 연결하지 못했습니다: {e.reason}")
