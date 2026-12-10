@@ -1752,38 +1752,72 @@ const VOICE = {
   "crisis-signal": ["shimmer", "20대 후반 여성. 작고 떨리는 목소리, 자주 망설이는 존댓말."],
 };
 S.voiceOn = store.get("oc.voice", true);
-let audio = null, speakId = 0;
+// 재생기는 하나만 만들어 계속 쓴다. Safari·iPhone은 사용자가 누른 순간 재생을 허락받은 요소만 나중에 스스로 재생할 수 있어서,
+// 덩어리마다 새로 만들면 둘째 덩어리부터 막혀 말이 중간에 끊긴다. 첫 클릭·키 입력 때 무음을 한 번 틀어 허락을 받아 둔다.
+const audio = new Audio();
+let speakId = 0;
+const unlockAudio = () => {
+  removeEventListener("pointerdown", unlockAudio, true);
+  removeEventListener("keydown", unlockAudio, true);
+  if (audio.src) return;
+  audio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  audio.play().catch(() => {});
+};
+addEventListener("pointerdown", unlockAudio, true);
+addEventListener("keydown", unlockAudio, true);
 
-function stopVoice() { speakId++; if (audio) { audio.pause(); audio = null; } }
+function stopVoice() { speakId++; audio.pause(); }
+
+// 대사를 문장 경계에서 나눈다. 첫 덩어리는 첫 문장(45자가 넘으면 쉼표·띄어쓰기에서), 다음은 60자·120자 이상씩, 마지막은 나머지 전부.
+function voiceParts(text) {
+  const sentences = text.match(/[^.?!…]+[.?!…]+["”’)]*\s*|[^.?!…]+$/g) || [text];
+  const parts = [];
+  let first = sentences.shift().trim();
+  if (first.length > 45) {
+    const comma = first.indexOf(",", 15);
+    const cut = comma > 0 && comma <= 45 ? comma : first.indexOf(" ", 40);
+    // 꼬리가 짧으면 나누지 않는다(“…생각은 / 어떠세요”처럼 어색하게 끊기지 않게).
+    if (cut > 0 && cut < first.length - 15) { sentences.unshift(first.slice(cut + 1)); first = first.slice(0, cut + 1); }
+  }
+  parts.push(first);
+  let buf = "";
+  for (const s of sentences) {
+    buf += s;
+    if (parts.length < 3 && buf.trim().length >= 60 * parts.length) { parts.push(buf.trim()); buf = ""; }
+  }
+  if (buf.trim()) parts.push(buf.trim());
+  return parts;
+}
 
 async function speak(text) {
   stopVoice();
   if (!S.voiceOn || !text || !S.sc) return;
   const my = speakId;
   const [voice, tone] = VOICE[S.sc.id] || [S.sc.voice || "alloy", S.sc.tone || ""];
-  // 첫 문장과 나머지를 동시에 만들어, 짧은 첫 문장이 오자마자 재생하고 나머지를 이어 붙인다(기다리는 시간 단축).
-  // 첫 덩어리는 짧을수록 빨리 시작한다: 첫 문장 끝, 없으면 15자 뒤 첫 쉼표, 그래도 길면 40자 근처 띄어쓰기에서 끊는다.
-  let cut = text.search(/[.?!…](\s|$)/);
-  if (cut < 0 || cut > 45) {
-    const comma = text.indexOf(",", 15);
-    cut = comma > 0 && comma <= 45 ? comma : text.indexOf(" ", 40);
-  }
-  const parts = cut > 0 && cut < text.length - 2 ? [text.slice(0, cut + 1), text.slice(cut + 1).trim()] : [text];
-  const fetchAudio = (t) => fetch("/api/tts", { method: "POST", headers: postHeaders(), body: JSON.stringify({ text: t, voice, tone }) })
+  // 덩어리를 모두 동시에 만들어, 짧은 첫 덩어리가 오자마자 재생하고 나머지를 차례로 이어 붙인다.
+  // 덩어리 길이를 점점 키워(첫 문장 → 60자 → 120자 → 나머지) 앞 덩어리를 재생하는 동안 다음 덩어리가 준비되게 한다.
+  // (예전엔 '첫 문장 + 나머지 전체' 둘로만 나눠서, 긴 나머지를 만드는 동안 소리가 중간에 끊겼다.)
+  const parts = voiceParts(text);
+  const fetchOnce = (t) => fetch("/api/tts", { method: "POST", headers: postHeaders(), body: JSON.stringify({ text: t, voice, tone }) })
     .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "음성을 만들지 못했어요."); return URL.createObjectURL(await r.blob()); });
+  const fetchAudio = (t) => fetchOnce(t).catch(() => fetchOnce(t));  // 한 덩어리 실패로 뒷말이 통째로 빠지지 않게 한 번 더 시도
   const jobs = parts.map(fetchAudio);
   const play = (url) => new Promise((res) => {
-    audio = new Audio(url);
-    audio.onended = () => { URL.revokeObjectURL(url); res(); };
-    audio.play().catch(res);
+    audio.src = url;
+    audio.onended = audio.onerror = () => { URL.revokeObjectURL(url); res(); };
+    audio.play().catch((e) => { console.warn("목소리 재생이 막혔어요:", e.message); res(); });
   });
   try {
     const first = await jobs[0];
     if (my !== speakId) return URL.revokeObjectURL(first);  // 그 사이 다른 대사가 시작됐다.
-    const done = play(first);                           // 재생이 시작되면 바로 돌아가 글자를 띄운다.
-    done.then(async () => {
-      if (jobs[1] && my === speakId) { const rest = await jobs[1].catch(() => null); if (rest && my === speakId) play(rest); }
-    });
+    (async () => {                                       // 재생이 시작되면 바로 돌아가 글자를 띄운다.
+      await play(first);
+      for (const job of jobs.slice(1)) {
+        const url = await job.catch(() => null);
+        if (my !== speakId) { if (url) URL.revokeObjectURL(url); continue; }
+        if (url) await play(url);
+      }
+    })();
     await new Promise((r) => setTimeout(r, 50));
   } catch (e) {
     console.warn("목소리 재생 실패:", e.message);  // 목소리는 부가 기능이라 대화는 계속한다.
